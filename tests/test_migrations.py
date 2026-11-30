@@ -1,0 +1,61 @@
+"""Exercise the actual Alembic revision, not just metadata creation."""
+from io import StringIO
+
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
+
+from backend.seed import seed
+from db.schema_v1 import metadata
+from db.views_v1 import VIEW_DEFINITIONS
+
+
+def test_upgrade_seed_downgrade_and_reupgrade(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path / 'migration.db'}"
+    monkeypatch.setenv("DATABASE_URL", url)
+    config = Config("alembic.ini")
+    command.upgrade(config, "head")
+    engine = sa.create_engine(url)
+    try:
+        with engine.begin() as connection:
+            inspector = sa.inspect(connection)
+            assert set(inspector.get_table_names()) == set(metadata.tables) | {"alembic_version"}
+            assert set(inspector.get_view_names()) == {name for name, _ in VIEW_DEFINITIONS}
+            connection.exec_driver_sql("PRAGMA foreign_keys = ON")
+            seed(connection)
+            seed(connection)
+            assert connection.scalar(sa.text("SELECT COUNT(*) FROM candidate")) == 200
+            assert connection.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+            for name, _ in VIEW_DEFINITIONS:
+                connection.execute(sa.text(f"SELECT * FROM {name}")).all()
+        command.downgrade(config, "base")
+        with engine.connect() as connection:
+            assert sa.inspect(connection).get_table_names() == ["alembic_version"]
+            assert sa.inspect(connection).get_view_names() == []
+        command.upgrade(config, "head")
+        with engine.connect() as connection:
+            assert connection.scalar(sa.text("SELECT COUNT(*) FROM candidate")) == 0
+    finally:
+        engine.dispose()
+
+
+def test_postgresql_offline_upgrade_and_downgrade(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://localhost/journey")
+    output = StringIO()
+    config = Config("alembic.ini", output_buffer=output)
+    command.upgrade(config, "head", sql=True)
+    sql = output.getvalue()
+    assert "CREATE EXTENSION IF NOT EXISTS vector" in sql
+    assert "VECTOR(1024)" in sql
+    assert "USING hnsw" in sql
+    assert "CREATE TYPE journey_state" in sql
+    assert sql.count("CREATE TABLE ") == len(metadata.tables) + 1
+    assert sql.count("CREATE VIEW ") == 6
+    output.seek(0)
+    output.truncate(0)
+    command.downgrade(config, "0001:base", sql=True)
+    sql = output.getvalue()
+    assert sql.count("DROP VIEW IF EXISTS ") == 6
+    assert sql.count("DROP TABLE ") == len(metadata.tables) + 1
+    assert "DROP TYPE journey_state" in sql
+    assert "DROP EXTENSION" not in sql
