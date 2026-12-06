@@ -156,10 +156,153 @@ def readiness(
     hours = gap * _number(cfg.hours_per_point, "hours_per_point")
     days = hours * 7 / _number(cfg.weekly_hours, "weekly_hours")
     return {
-        "ri": _rounded(ri),
-        "band": band,
-        "provisional": any(score is None for _, score, _ in components),
-        "gap_points": _rounded(gap),
-        "gap_hours": _rounded(hours),
-        "eta_days": int(days.to_integral_value(rounding=ROUND_CEILING)),
-    }
+          "ri": _rounded(ri),
+          "band": band,
+          "provisional": any(score is None for _, score, _ in components),
+          "gap_points": _rounded(gap),
+          "gap_hours": _rounded(hours),
+          "eta_days": int(days.to_integral_value(rounding=ROUND_CEILING)),
+      }
+
+
+# --- State Machine & Cycle Rules ---
+
+VALID_TRANSITIONS = {
+    JourneyState.REGISTERED: [JourneyState.PSYCHOMETRIC_DONE],
+    JourneyState.PSYCHOMETRIC_DONE: [JourneyState.ROLE_SELECTED],
+    JourneyState.ROLE_SELECTED: [JourneyState.JD_ASSESSMENT],
+    JourneyState.JD_ASSESSMENT: [JourneyState.INTERVIEW_READY, JourneyState.LEARNING_A],
+    JourneyState.LEARNING_A: [JourneyState.JD_ASSESSMENT],
+    JourneyState.INTERVIEW_READY: [JourneyState.AI_INTERVIEW],
+    JourneyState.AI_INTERVIEW: [JourneyState.ROLE_FIT, JourneyState.LEARNING_B],
+    JourneyState.LEARNING_B: [JourneyState.AI_INTERVIEW],
+    JourneyState.ROLE_FIT: [JourneyState.JOB_MATCHING],
+    JourneyState.JOB_MATCHING: [],
+    JourneyState.MENTOR_FLAG: [JourneyState.JD_ASSESSMENT, JourneyState.AI_INTERVIEW],
+}
+
+
+@dataclass(frozen=True)
+class CycleState:
+    """Track cycle count and last attempt for a stage."""
+    stage: str
+    cycle: int = 0
+    last_attempt_at: Optional[datetime] = None
+    failed_cycles: int = 0
+
+
+def state_transition(
+    from_state: JourneyState,
+    to_state: JourneyState,
+    gate_decision: Optional[GateDecision] = None,
+) -> bool:
+    """Validate if a state transition is allowed per the state machine.
+
+    Args:
+        from_state: Current state
+        to_state: Target state
+        gate_decision: Gate decision that triggered the transition (optional)
+
+    Returns:
+        True if transition is valid
+
+    Raises:
+        ValueError: If transition is not allowed
+    """
+    allowed = VALID_TRANSITIONS.get(from_state, [])
+    if to_state not in allowed:
+        raise ValueError(
+            f"Invalid transition from {from_state.value} to {to_state.value}. "
+            f"Allowed: {[s.value for s in allowed]}"
+        )
+
+    # Additional gate-specific validation
+    if from_state == JourneyState.JD_ASSESSMENT:
+        if gate_decision == GateDecision.INTERVIEW and to_state != JourneyState.INTERVIEW_READY:
+            raise ValueError("JD gate PASS must transition to INTERVIEW_READY")
+        if gate_decision == GateDecision.LEARNING_A and to_state != JourneyState.LEARNING_A:
+            raise ValueError("JD gate FAIL must transition to LEARNING_A")
+
+    if from_state == JourneyState.AI_INTERVIEW:
+        if gate_decision == GateDecision.ROLE_FIT and to_state != JourneyState.ROLE_FIT:
+            raise ValueError("Interview gate PASS must transition to ROLE_FIT")
+        if gate_decision == GateDecision.LEARNING_B and to_state != JourneyState.LEARNING_B:
+            raise ValueError("Interview gate FAIL must transition to LEARNING_B")
+
+    return True
+
+
+def next_cycle_allowed(
+    current_state: JourneyState,
+    cycle: int,
+    max_cycles: int = 3,
+    cooloff_days: int = 7,
+    last_attempt_at: Optional[datetime] = None,
+    learning_completed: bool = False,
+) -> tuple[bool, str]:
+    """Check if candidate can retry the current stage.
+
+    Args:
+        current_state: Current journey state (LEARNING_A or LEARNING_B or JD_ASSESSMENT or AI_INTERVIEW)
+        cycle: Current cycle number (1-based)
+        max_cycles: Maximum allowed cycles (default 3)
+        cooloff_days: Minimum days between attempts (default 7)
+        last_attempt_at: Timestamp of last attempt
+        learning_completed: Whether learning was completed for this cycle
+
+    Returns:
+        Tuple of (allowed: bool, reason: str)
+    """
+    if cycle >= max_cycles:
+        return False, f"Maximum cycles ({max_cycles}) reached for this stage"
+
+    # For learning states, learning must be completed before retry
+    if current_state in (JourneyState.LEARNING_A, JourneyState.LEARNING_B):
+        if not learning_completed:
+            return False, "Learning must be completed before retry"
+
+    # Check cool-off period
+    if last_attempt_at:
+        from datetime import datetime, timedelta
+        earliest = last_attempt_at + timedelta(days=cooloff_days)
+        if datetime.utcnow() < earliest:
+            days_left = (earliest - datetime.utcnow()).days + 1
+            return False, f"Cool-off period not met. {days_left} more days required"
+
+    return True, "Retry allowed"
+
+
+def learning_completion_eligible(
+    completed_hours: float,
+    target_hours: float,
+    quiz_passed: bool = True,
+    completion_pct: float = 80.0,
+) -> tuple[bool, str]:
+    """Check if learning completion meets the threshold for retry eligibility.
+
+    Args:
+        completed_hours: Hours actually completed
+        target_hours: Target hours assigned
+        quiz_passed: Whether mini-quiz was passed
+        completion_pct: Required completion percentage (default 80%)
+
+    Returns:
+        Tuple of (eligible: bool, reason: str)
+    """
+    if target_hours <= 0:
+        return False, "Invalid target hours"
+
+    pct = (completed_hours / target_hours) * 100
+    if pct < completion_pct:
+        return False, f"Learning completion {pct:.1f}% below required {completion_pct}%"
+
+    if not quiz_passed:
+        return False, "Mini-quiz not passed"
+
+    return True, "Learning completion eligible for retry"
+
+
+# Import at bottom to avoid circular dependency
+from backend.app.schemas import JourneyState, GateDecision
+from datetime import datetime
+from typing import Optional
