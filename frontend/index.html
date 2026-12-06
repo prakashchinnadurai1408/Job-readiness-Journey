@@ -630,15 +630,43 @@
   </div>
 
   <script>
-    // State
-    const state = {
-      candidates: [],
-      roles: [],
-      assessments: [],
-      interviews: [],
-      currentPage: 'dashboard',
-      editingId: null
-    };
+  // State
+  const state = {
+    candidates: [],
+    roles: [],
+    assessments: [],
+    interviews: [],
+    currentPage: 'dashboard',
+    editingId: null
+  };
+
+  // Safe DOM helpers to prevent XSS
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  function createOption(value, text) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = text;
+    return option;
+  }
+
+  function createElement(html) {
+    const template = document.createElement('template');
+    template.innerHTML = html.trim();
+    return template.content.firstElementChild;
+  }
+
+  function setTextContent(element, text) {
+    element.textContent = text;
+  }
+
+  function appendChildren(parent, children) {
+    children.forEach(child => parent.appendChild(child));
+  }
 
     // DOM Elements
     const pages = document.querySelectorAll('.page');
@@ -798,8 +826,11 @@
       const selects = document.querySelectorAll('[name="role_id"]');
       selects.forEach(select => {
         const currentValue = select.value;
-        select.innerHTML = '<option value="">Select a role</option>' +
-          state.roles.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+        select.innerHTML = '';
+        select.appendChild(createOption('', 'Select a role'));
+        state.roles.forEach(r => {
+          select.appendChild(createOption(r.id, r.name));
+        });
         select.value = currentValue;
       });
     }
