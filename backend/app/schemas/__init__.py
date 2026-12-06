@@ -204,3 +204,168 @@ class MentorFlag(BaseModel):
     raised_at: datetime
     resolved_at: Optional[datetime] = None
     owner: Optional[str] = None
+
+
+# --- Institution ---
+
+class InstitutionBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+
+class InstitutionCreate(InstitutionBase):
+    pass
+
+class InstitutionRead(InstitutionBase):
+    id: UUID
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Batch ---
+
+class BatchBase(BaseModel):
+    institution_id: UUID
+    name: str = Field(..., min_length=1, max_length=255)
+    branch: Optional[str] = None
+    graduation_year: Optional[int] = None
+
+class BatchCreate(BatchBase):
+    pass
+
+class BatchRead(BatchBase):
+    id: UUID
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Candidate ---
+
+class CandidateBase(BaseModel):
+    batch_id: UUID
+    name: str = Field(..., min_length=1, max_length=255)
+    email: str = Field(..., pattern=r'^[^@]+@[^@]+\.[^@]+$')
+    phone: Optional[str] = None
+    education: Optional[str] = None
+    location: Optional[str] = None
+
+class CandidateCreate(CandidateBase):
+    pass
+
+class CandidateUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    email: Optional[str] = Field(None, pattern=r'^[^@]+@[^@]+\.[^@]+$')
+    phone: Optional[str] = None
+    education: Optional[str] = None
+    location: Optional[str] = None
+    consent_at: Optional[datetime] = None
+
+class CandidateRead(CandidateBase):
+    id: UUID
+    consent_at: Optional[datetime] = None
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Role ---
+
+class RoleBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    family: Optional[str] = None
+    active: bool = True
+
+class RoleCreate(RoleBase):
+    pass
+
+class RoleUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    family: Optional[str] = None
+    active: Optional[bool] = None
+
+class RoleRead(RoleBase):
+    id: UUID
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Skill ---
+
+class SkillBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    category: Optional[str] = None
+
+class SkillCreate(SkillBase):
+    pass
+
+class SkillUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    category: Optional[str] = None
+
+class SkillRead(SkillBase):
+    id: UUID
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- RoleSkill ---
+
+class RoleSkillCreate(BaseModel):
+    role_id: UUID
+    skill_id: UUID
+    weight: float = Field(default=1.0, gt=0)
+
+class RoleSkillRead(BaseModel):
+    role_id: UUID
+    skill_id: UUID
+    weight: float
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Analytics ---
+
+class FunnelMetrics(BaseModel):
+    stage: str
+    count: int
+    conversion_pct: Optional[float] = None
+    avg_days_in_stage: Optional[float] = None
+
+class ScoreTrend(BaseModel):
+    journey_id: UUID
+    candidate_name: str
+    assessment_type: str
+    cycle_no: int
+    score: float
+    taken_at: datetime
+
+class SkillGap(BaseModel):
+    skill_name: str
+    category: Optional[str]
+    required_weight: float
+    avg_score: float
+    gap_pct: float
+    cohort_size: int
+
+class ReadinessCohort(BaseModel):
+    band: str
+    count: int
+    avg_ri: float
+    pct_of_total: float
+
+class LearningEffectiveness(BaseModel):
+    module_id: UUID
+    module_title: str
+    skill_name: str
+    track: str
+    completions: int
+    avg_progress_pct: float
+    avg_score_improvement: Optional[float] = None
+
+class JobEngagement(BaseModel):
+    journey_id: UUID
+    candidate_name: str
+    job_title: str
+    company: str
+    match_score: float
+    channel: str
+    sent_at: Optional[datetime]
+    opened_at: Optional[datetime]
+    clicked_at: Optional[datetime]
+    applied: bool

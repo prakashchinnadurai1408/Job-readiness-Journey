@@ -27,6 +27,28 @@ from backend.app.schemas import (
     EventLogEntry,
     MentorFlag,
     RoleRecommendation,
+    CandidateCreate,
+    CandidateRead,
+    CandidateUpdate,
+    CandidateBase,
+    RoleCreate,
+    RoleRead,
+    RoleUpdate,
+    RoleBase,
+    SkillCreate,
+    SkillRead,
+    SkillUpdate,
+    SkillBase,
+    InstitutionCreate,
+    InstitutionRead,
+    BatchCreate,
+    BatchRead,
+    FunnelMetrics,
+    ScoreTrend,
+    SkillGap,
+    ReadinessCohort,
+    LearningEffectiveness,
+    JobEngagement,
 )
 from backend.app.services import get_journey_service, JourneyService
 
@@ -249,3 +271,288 @@ def get_thresholds():
         max_cycles=int(cfg.max_cycles),
         weekly_hours=int(cfg.weekly_hours),
     )
+
+
+# --- Candidates CRUD ---
+
+@router.post("/candidates", response_model=CandidateRead, status_code=status.HTTP_201_CREATED)
+def create_candidate(data: CandidateCreate, db: Session = Depends(get_db)):
+    """Create a new candidate."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.create_candidate(data)
+
+
+@router.get("/candidates/{candidate_id}", response_model=CandidateRead)
+def get_candidate(candidate_id: UUID, db: Session = Depends(get_db)):
+    """Get candidate by ID."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_candidate(candidate_id)
+
+
+@router.get("/candidates", response_model=list[CandidateRead])
+def list_candidates(
+    batch_id: Optional[UUID] = None,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """List candidates with optional batch filter."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.list_candidates(batch_id=batch_id, limit=limit, offset=offset)
+
+
+@router.patch("/candidates/{candidate_id}", response_model=CandidateRead)
+def update_candidate(candidate_id: UUID, data: CandidateUpdate, db: Session = Depends(get_db)):
+    """Update candidate details."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.update_candidate(candidate_id, data)
+
+
+@router.delete("/candidates/{candidate_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_candidate(candidate_id: UUID, db: Session = Depends(get_db)):
+    """Delete a candidate."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    svc.delete_candidate(candidate_id)
+
+
+# --- Roles CRUD ---
+
+@router.post("/roles", response_model=RoleRead, status_code=status.HTTP_201_CREATED)
+def create_role(data: RoleCreate, db: Session = Depends(get_db)):
+    """Create a new role."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.create_role(data)
+
+
+@router.get("/roles/{role_id}", response_model=RoleRead)
+def get_role(role_id: UUID, db: Session = Depends(get_db)):
+    """Get role by ID."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_role(role_id)
+
+
+@router.get("/roles", response_model=list[RoleRead])
+def list_roles(
+    active_only: bool = True,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """List roles."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.list_roles(active_only=active_only, limit=limit, offset=offset)
+
+
+@router.patch("/roles/{role_id}", response_model=RoleRead)
+def update_role(role_id: UUID, data: RoleUpdate, db: Session = Depends(get_db)):
+    """Update role details."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.update_role(role_id, data)
+
+
+# --- Skills CRUD ---
+
+@router.post("/skills", response_model=SkillRead, status_code=status.HTTP_201_CREATED)
+def create_skill(data: SkillCreate, db: Session = Depends(get_db)):
+    """Create a new skill."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.create_skill(data)
+
+
+@router.get("/skills/{skill_id}", response_model=SkillRead)
+def get_skill(skill_id: UUID, db: Session = Depends(get_db)):
+    """Get skill by ID."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_skill(skill_id)
+
+
+@router.get("/skills", response_model=list[SkillRead])
+def list_skills(
+    category: Optional[str] = None,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """List skills with optional category filter."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.list_skills(category=category, limit=limit, offset=offset)
+
+
+@router.patch("/skills/{skill_id}", response_model=SkillRead)
+def update_skill(skill_id: UUID, data: SkillUpdate, db: Session = Depends(get_db)):
+    """Update skill details."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.update_skill(skill_id, data)
+
+
+# --- Institutions CRUD ---
+
+@router.post("/institutions", response_model=InstitutionRead, status_code=status.HTTP_201_CREATED)
+def create_institution(data: InstitutionCreate, db: Session = Depends(get_db)):
+    """Create a new institution."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.create_institution(data)
+
+
+@router.get("/institutions/{institution_id}", response_model=InstitutionRead)
+def get_institution(institution_id: UUID, db: Session = Depends(get_db)):
+    """Get institution by ID."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_institution(institution_id)
+
+
+@router.get("/institutions", response_model=list[InstitutionRead])
+def list_institutions(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """List institutions."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.list_institutions(limit=limit, offset=offset)
+
+
+# --- Batches CRUD ---
+
+@router.post("/batches", response_model=BatchRead, status_code=status.HTTP_201_CREATED)
+def create_batch(data: BatchCreate, db: Session = Depends(get_db)):
+    """Create a new batch."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.create_batch(data)
+
+
+@router.get("/batches/{batch_id}", response_model=BatchRead)
+def get_batch(batch_id: UUID, db: Session = Depends(get_db)):
+    """Get batch by ID."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_batch(batch_id)
+
+
+@router.get("/batches", response_model=list[BatchRead])
+def list_batches(
+    institution_id: Optional[UUID] = None,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """List batches with optional institution filter."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.list_batches(institution_id=institution_id, limit=limit, offset=offset)
+
+
+# --- Role Skills CRUD ---
+
+@router.post("/roles/{role_id}/skills", response_model=RoleSkillRead, status_code=status.HTTP_201_CREATED)
+def add_role_skill(role_id: UUID, data: RoleSkillCreate, db: Session = Depends(get_db)):
+    """Add a skill to a role."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.add_role_skill(role_id, data)
+
+
+@router.get("/roles/{role_id}/skills", response_model=list[RoleSkillRead])
+def list_role_skills(role_id: UUID, db: Session = Depends(get_db)):
+    """List skills for a role."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.list_role_skills(role_id)
+
+
+# --- Analytics Endpoints ---
+
+@router.get("/analytics/funnel", response_model=list[FunnelMetrics])
+def get_funnel_metrics(
+    institution_id: Optional[UUID] = None,
+    batch_id: Optional[UUID] = None,
+    role_id: Optional[UUID] = None,
+    db: Session = Depends(get_db),
+):
+    """Get funnel analytics."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_funnel_metrics(institution_id, batch_id, role_id)
+
+
+@router.get("/analytics/skill-gaps", response_model=list[SkillGap])
+def get_skill_gaps(
+    institution_id: Optional[UUID] = None,
+    batch_id: Optional[UUID] = None,
+    role_id: Optional[UUID] = None,
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """Get top skill gaps."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_skill_gaps(institution_id, batch_id, role_id, limit)
+
+
+@router.get("/analytics/readiness", response_model=list[ReadinessCohort])
+def get_readiness_cohorts(
+    institution_id: Optional[UUID] = None,
+    batch_id: Optional[UUID] = None,
+    role_id: Optional[UUID] = None,
+    db: Session = Depends(get_db),
+):
+    """Get readiness cohort distribution."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_readiness_cohorts(institution_id, batch_id, role_id)
+
+
+@router.get("/analytics/learning-effectiveness", response_model=list[LearningEffectiveness])
+def get_learning_effectiveness(
+    institution_id: Optional[UUID] = None,
+    batch_id: Optional[UUID] = None,
+    role_id: Optional[UUID] = None,
+    db: Session = Depends(get_db),
+):
+    """Get learning effectiveness metrics."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_learning_effectiveness(institution_id, batch_id, role_id)
+
+
+@router.get("/analytics/job-engagement", response_model=list[JobEngagement])
+def get_job_engagement(
+    institution_id: Optional[UUID] = None,
+    batch_id: Optional[UUID] = None,
+    role_id: Optional[UUID] = None,
+    db: Session = Depends(get_db),
+):
+    """Get job engagement metrics."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_job_engagement(institution_id, batch_id, role_id)
+
+
+@router.get("/analytics/score-trends", response_model=list[ScoreTrend])
+def get_score_trends(
+    institution_id: Optional[UUID] = None,
+    batch_id: Optional[UUID] = None,
+    role_id: Optional[UUID] = None,
+    db: Session = Depends(get_db),
+):
+    """Get score trend analytics."""
+    from backend.app.services import JourneyService
+    svc = JourneyService(db)
+    return svc.get_score_trends(institution_id, batch_id, role_id)
