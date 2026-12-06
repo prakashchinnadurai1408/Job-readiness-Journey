@@ -7,6 +7,11 @@ failing score into a pass. Public numeric results are floats, except eta_days.
 
 from dataclasses import dataclass, fields
 from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
+from typing import Optional
+from datetime import datetime
+
+# Import schemas first to avoid circular dependency
+from backend.app.schemas import JourneyState, GateDecision
 
 
 Number = int | float | Decimal
