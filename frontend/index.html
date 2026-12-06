@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Job Readiness Journey</title>
+  <link rel="stylesheet" href="vibeforge-ui.css">
+  <style>
+    :root {
+      --vf-sidebar-width: 260px;
+      --vf-topbar-height: 60px;
+    }
+    .app-shell {
+      display: grid;
+      grid-template-columns: var(--vf-sidebar-width) 1fr;
+      grid-template-rows: var(--vf-topbar-height) 1fr;
+      grid-template-areas:
+        "topbar topbar"
+        "sidebar content";
+      min-height: 100vh;
+    }
+    .vf-topbar {
+      grid-area: topbar;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 var(--vf-space-6);
+      border-bottom: 1px solid var(--vf-border);
+      background: var(--vf-surface);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .vf-sidebar {
+      grid-area: sidebar;
+      border-right: 1px solid var(--vf-border);
+      background: var(--vf-surface);
+      padding: var(--vf-space-6);
+      overflow-y: auto;
+      position: sticky;
+      top: var(--vf-topbar-height);
+      height: calc(100vh - var(--vf-topbar-height));
+    }
+    .vf-content {
+      grid-area: content;
+      padding: var(--vf-space-6);
+      overflow-y: auto;
+    }
+    .nav-section {
+      margin-bottom: var(--vf-space-8);
+    }
+    .nav-section-title {
+      font-size: var(--vf-text-xs);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--vf-muted);
+      margin-bottom: var(--vf-space-3);
+    }
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: var(--vf-space-3);
+      padding: var(--vf-space-2) var(--vf-space-3);
+      border-radius: var(--vf-radius-md);
+      color: var(--vf-text);
+      text-decoration: none;
+      font-size: var(--vf-text-sm);
+      transition: background var(--vf-fast);
+    }
+    .nav-link:hover {
+      background: var(--vf-muted);
+    }
+    .nav-link.active {
+      background: var(--vf-primary);
+      color: white;
+    }
+    .nav-link svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .user-menu {
+      display: flex;
+      align-items: center;
+      gap: var(--vf-space-4);
+    }
+    .user-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--vf-primary);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: var(--vf-text-sm);
+    }
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: var(--vf-space-6);
+    }
+    .page-title {
+      font-size: var(--vf-text-2xl);
+      font-weight: 700;
+    }
+    .page-subtitle {
+      color: var(--vf-muted);
+      font-size: var(--vf-text-sm);
+    }
+    .empty-state {
+      text-align: center;
+      padding: var(--vf-space-12) var(--vf-space-6);
+    }
+    .empty-state-icon {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto var(--vf-space-4);
+      color: var(--vf-muted);
+    }
+    .empty-state-title {
+      font-size: var(--vf-text-lg);
+      font-weight: 600;
+      margin-bottom: var(--vf-space-2);
+    }
+    .empty-state-text {
+      color: var(--vf-muted);
+      margin-bottom: var(--vf-space-6);
+    }
+    .onboarding-step {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--vf-space-4);
+      padding: var(--vf-space-4);
+      border-radius: var(--vf-radius-md);
+      background: var(--vf-surface);
+      border: 1px solid var(--vf-border);
+      margin-bottom: var(--vf-space-3);
+    }
+    .onboarding-step.complete {
+      border-color: var(--vf-success);
+      background: color-mix(in srgb, var(--vf-success) 5%, transparent);
+    }
+    .onboarding-step-icon {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .onboarding-step.complete .onboarding-step-icon {
+      color: var(--vf-success);
+    }
+    .onboarding-step-content {
+      flex: 1;
+    }
+    .onboarding-step-title {
+      font-weight: 600;
+      margin-bottom: var(--vf-space-1);
+    }
+    .onboarding-step-text {
+      font-size: var(--vf-text-sm);
+      color: var(--vf-muted);
+    }
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--vf-space-4);
+      z-index: 1000;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity var(--vf-fast), visibility var(--vf-fast);
+    }
+    .modal-overlay.open {
+      opacity: 1;
+      visibility: visible;
+    }
+    .modal {
+      background: var(--vf-surface);
+      border-radius: var(--vf-radius-lg);
+      box-shadow: var(--vf-shadow-xl);
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      transform: scale(0.95);
+      transition: transform var(--vf-fast);
+    }
+    .modal-overlay.open .modal {
+      transform: scale(1);
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--vf-space-6);
+      border-bottom: 1px solid var(--vf-border);
+    }
+    .modal-title {
+      font-size: var(--vf-text-lg);
+      font-weight: 600;
+    }
+    .modal-close {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--vf-muted);
+      padding: var(--vf-space-1);
+      border-radius: var(--vf-radius-md);
+    }
+    .modal-close:hover {
+      background: var(--vf-muted);
+      color: var(--vf-text);
+    }
+    .modal-body {
+      padding: var(--vf-space-6);
+    }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: var(--vf-space-3);
+      padding: var(--vf-space-4) var(--vf-space-6);
+      border-top: 1px solid var(--vf-border);
+    }
+    @media (max-width: 768px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+        grid-template-rows: var(--vf-topbar-height) auto 1fr;
+        grid-template-areas:
+          "topbar"
+          "sidebar"
+          "content";
+      }
+      .vf-sidebar {
+        position: static;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--vf-border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="vf-topbar" role="banner">
+      <div style="display:flex;align-items:center;gap:var(--vf-space-4);">
+        <button class="vf-btn vf-btn-ghost" id="sidebar-toggle" aria-label="Toggle navigation" style="display:none;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        <h1 style="font-size:var(--vf-text-lg);font-weight:700;color:var(--vf-primary);">Job Readiness Journey</h1>
+      </div>
+      <div class="user-menu">
+        <span style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Demo User</span>
+        <div class="user-avatar">DJ</div>
+        <button class="vf-btn vf-btn-ghost" style="padding:var(--vf-space-1) var(--vf-space-3);">Settings</button>
+      </div>
+    </header>
+    <nav class="vf-sidebar" aria-label="Main navigation">
+      <div class="nav-section">
+        <div class="nav-section-title">Journey</div>
+        <a href="#dashboard" class="nav-link active" data-page="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg>
+          Dashboard
+        </a>
+        <a href="#candidates" class="nav-link" data-page="candidates">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          Candidates
+        </a>
+        <a href="#assessments" class="nav-link" data-page="assessments">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+          Assessments
+        </a>
+        <a href="#interviews" class="nav-link" data-page="interviews">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          Interviews
+        </a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-section-title">Analytics</div>
+        <a href="#funnel" class="nav-link" data-page="funnel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"></path><path d="M7 16l4-4 4 4"></path><path d="M15 12l4-4 4 4"></path><path d="M23 8l-4 4-4-4"></path></svg>
+          Funnel
+        </a>
+        <a href="#skill-gaps" class="nav-link" data-page="skill-gaps">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 1v2"></path><path d="M12 21v2"></path><path d="M4.22 4.22l1.42 1.42"></path><path d="M18.36 18.36l1.42 1.42"></path><path d="M1 12h2"></path><path d="M21 12h2"></path><path d="M4.22 19.78l1.42-1.42"></path><path d="M18.36 5.64l1.42-1.42"></path></svg>
+          Skill Gaps
+        </a>
+        <a href="#readiness" class="nav-link" data-page="readiness">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+          Readiness
+        </a>
+      </div>
+      <div class="nav-section">
+        <div class="nav-section-title">Settings</div>
+        <a href="#roles" class="nav-link" data-page="roles">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+          Roles & Skills
+        </a>
+        <a href="#integrations" class="nav-link" data-page="integrations">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="7" height="7"></rect><path d="M16 8V5a2 2 0 0 0-2-2h-3"></path><rect x="15" y="14" width="7" height="7"></rect><path d="M8 16h3a2 2 0 0 1 2 2v3"></path></svg>
+          Integrations
+        </a>
+      </div>
+    </nav>
+    <main class="vf-content" role="main">
+      <!-- Dashboard Page -->
+      <section id="page-dashboard" class="page" aria-labelledby="dashboard-title">
+        <header class="page-header">
+          <div>
+            <h1 id="dashboard-title" class="page-title">Dashboard</h1>
+            <p class="page-subtitle">Overview of your job readiness journey</p>
+          </div>
+          <button class="vf-btn" id="btn-add-candidate">Add Candidate</button>
+        </header>
+        <div class="vf-grid vf-grid-3" style="margin-bottom:var(--vf-space-8);">
+          <div class="vf-card" style="padding:var(--vf-space-6);">
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);margin-bottom:var(--vf-space-2);">Total Candidates</div>
+            <div style="font-size:var(--vf-text-3xl);font-weight:700;color:var(--vf-primary);" id="stat-candidates">0</div>
+          </div>
+          <div class="vf-card" style="padding:var(--vf-space-6);">
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);margin-bottom:var(--vf-space-2);">Active Assessments</div>
+            <div style="font-size:var(--vf-text-3xl);font-weight:700;" id="stat-assessments">0</div>
+          </div>
+          <div class="vf-card" style="padding:var(--vf-space-6);">
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);margin-bottom:var(--vf-space-2);">Scheduled Interviews</div>
+            <div style="font-size:var(--vf-text-3xl);font-weight:700;" id="stat-interviews">0</div>
+          </div>
+        </div>
+        <div class="vf-card">
+          <div style="padding:var(--vf-space-6);border-bottom:1px solid var(--vf-border);display:flex;align-items:center;justify-content:space-between;">
+            <h2 style="font-size:var(--vf-text-lg);font-weight:600;">Recent Candidates</h2>
+            <a href="#candidates" class="vf-btn vf-btn-ghost" style="font-size:var(--vf-text-sm);">View All</a>
+          </div>
+          <div id="recent-candidates" class="empty-state" style="padding:var(--vf-space-12);">
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            <h3 class="empty-state-title">No candidates yet</h3>
+            <p class="empty-state-text">Add your first candidate to start tracking their job readiness journey.</p>
+            <button class="vf-btn" id="btn-add-candidate-2">Add Candidate</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Candidates Page -->
+      <section id="page-candidates" class="page" hidden aria-labelledby="candidates-title">
+        <header class="page-header">
+          <div>
+            <h1 id="candidates-title" class="page-title">Candidates</h1>
+            <p class="page-subtitle">Manage candidate profiles and track progress</p>
+          </div>
+          <button class="vf-btn" id="btn-add-candidate-3">Add Candidate</button>
+        </header>
+        <div class="vf-card">
+          <div id="candidates-list" class="empty-state" style="padding:var(--vf-space-12);">
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            <h3 class="empty-state-title">No candidates found</h3>
+            <p class="empty-state-text">Get started by adding a candidate to the system.</p>
+            <button class="vf-btn" id="btn-add-candidate-4">Add Candidate</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Assessments Page -->
+      <section id="page-assessments" class="page" hidden aria-labelledby="assessments-title">
+        <header class="page-header">
+          <div>
+            <h1 id="assessments-title" class="page-title">Assessments</h1>
+            <p class="page-subtitle">Track skill assessments and JD matching</p>
+          </div>
+          <button class="vf-btn" id="btn-create-assessment">Create Assessment</button>
+        </header>
+        <div class="vf-card">
+          <div class="empty-state" style="padding:var(--vf-space-12);">
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            <h3 class="empty-state-title">No assessments yet</h3>
+            <p class="empty-state-text">Create assessments to evaluate candidate skills against job descriptions.</p>
+            <button class="vf-btn" id="btn-create-assessment-2">Create Assessment</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interviews Page -->
+      <section id="page-interviews" class="page" hidden aria-labelledby="interviews-title">
+        <header class="page-header">
+          <div>
+            <h1 id="interviews-title" class="page-title">Interviews</h1>
+            <p class="page-subtitle">Schedule and manage interview sessions</p>
+          </div>
+          <button class="vf-btn" id="btn-schedule-interview">Schedule Interview</button>
+        </header>
+        <div class="vf-card">
+          <div class="empty-state" style="padding:var(--vf-space-12);">
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            <h3 class="empty-state-title">No interviews scheduled</h3>
+            <p class="empty-state-text">Schedule interviews to evaluate candidates in real-time.</p>
+            <button class="vf-btn" id="btn-schedule-interview-2">Schedule Interview</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Funnel Page -->
+      <section id="page-funnel" class="page" hidden aria-labelledby="funnel-title">
+        <header class="page-header">
+          <div>
+            <h1 id="funnel-title" class="page-title">Funnel Analytics</h1>
+            <p class="page-subtitle">Track candidate progression through stages</p>
+          </div>
+        </header>
+        <div class="vf-grid vf-grid-3">
+          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
+            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-primary);" id="funnel-applied">0</div>
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Applied</div>
+          </div>
+          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
+            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-warning);" id="funnel-assessing">0</div>
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Assessing</div>
+          </div>
+          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
+            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-success);" id="funnel-ready">0</div>
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Ready</div>
+          </div>
+        </div>
+        <div class="vf-card" style="margin-top:var(--vf-space-6);padding:var(--vf-space-6);">
+          <h3 style="font-weight:600;margin-bottom:var(--vf-space-4);">Stage Breakdown</h3>
+          <table class="vf-table">
+            <thead>
+              <tr>
+                <th>Stage</th>
+                <th>Count</th>
+                <th>Percentage</th>
+              </tr>
+            </thead>
+            <tbody id="funnel-table-body">
+              <tr><td colspan="3" style="text-align:center;color:var(--vf-muted);">No data available</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Skill Gaps Page -->
+      <section id="page-skill-gaps" class="page" hidden aria-labelledby="skill-gaps-title">
+        <header class="page-header">
+          <div>
+            <h1 id="skill-gaps-title" class="page-title">Skill Gaps</h1>
+            <p class="page-subtitle">Identify skill gaps across roles</p>
+          </div>
+        </header>
+        <div class="vf-card">
+          <div class="empty-state" style="padding:var(--vf-space-12);">
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"></circle><path d="M12 1v2"></path><path d="M12 21v2"></path><path d="M4.22 4.22l1.42 1.42"></path><path d="M18.36 18.36l1.42 1.42"></path><path d="M1 12h2"></path><path d="M21 12h2"></path><path d="M4.22 19.78l1.42-1.42"></path><path d="M18.36 5.64l1.42-1.42"></path></svg>
+            <h3 class="empty-state-title">No skill gap data</h3>
+            <p class="empty-state-text">Complete assessments to see skill gap analysis.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Readiness Page -->
+      <section id="page-readiness" class="page" hidden aria-labelledby="readiness-title">
+        <header class="page-header">
+          <div>
+            <h1 id="readiness-title" class="page-title">Readiness Cohorts</h1>
+            <p class="page-subtitle">Track candidate readiness over time</p>
+          </div>
+        </header>
+        <div class="vf-card">
+          <div class="empty-state" style="padding:var(--vf-space-12);">
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+            <h3 class="empty-state-title">No readiness data</h3>
+            <p class="empty-state-text">Candidate readiness scores will appear here as they progress.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Roles Page -->
+      <section id="page-roles" class="page" hidden aria-labelledby="roles-title">
+        <header class="page-header">
+          <div>
+            <h1 id="roles-title" class="page-title">Roles & Skills</h1>
+            <p class="page-subtitle">Define roles and required skills for assessments</p>
+          </div>
+          <button class="vf-btn" id="btn-add-role">Add Role</button>
+        </header>
+        <div class="vf-card">
+          <div class="empty-state" style="padding:var(--vf-space-12);">
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+            <h3 class="empty-state-title">No roles defined</h3>
+            <p class="empty-state-text">Create roles with required skills to enable assessments.</p>
+            <button class="vf-btn" id="btn-add-role-2">Add Role</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Integrations Page -->
+      <section id="page-integrations" class="page" hidden aria-labelledby="integrations-title">
+        <header class="page-header">
+          <div>
+            <h1 id="integrations-title" class="page-title">Integrations</h1>
+            <p class="page-subtitle">Connect external services</p>
+          </div>
+        </header>
+        <div class="vf-card" style="padding:var(--vf-space-6);">
+          <h3 style="font-weight:600;margin-bottom:var(--vf-space-4);">n8n Webhook</h3>
+          <div class="vf-field">
+            <label class="vf-label" for="n8n-webhook">Webhook URL</label>
+            <input type="url" class="vf-input" id="n8n-webhook" placeholder="https://your-n8n-instance.com/webhook/...">
+          </div>
+          <div style="margin-top:var(--vf-space-4);display:flex;gap:var(--vf-space-3);">
+            <button class="vf-btn" id="btn-test-webhook">Test Connection</button>
+            <button class="vf-btn vf-btn-ghost" id="btn-save-webhook">Save</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add Candidate Modal -->
+  <div class="modal-overlay" id="modal-candidate" role="dialog" aria-modal="true" aria-labelledby="modal-candidate-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-candidate-title">Add Candidate</h2>
+        <button class="modal-close" id="modal-candidate-close" aria-label="Close">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <form id="form-candidate" class="modal-body">
+        <div class="vf-field">
+          <label class="vf-label" for="candidate-name">Full Name <span style="color:var(--vf-danger);">*</span></label>
+          <input type="text" class="vf-input" id="candidate-name" name="name" required autocomplete="name">
+        </div>
+        <div class="vf-field">
+          <label class="vf-label" for="candidate-email">Email <span style="color:var(--vf-danger);">*</span></label>
+          <input type="email" class="vf-input" id="candidate-email" name="email" required autocomplete="email">
+        </div>
+        <div class="vf-field">
+          <label class="vf-label" for="candidate-role">Target Role <span style="color:var(--vf-danger);">*</span></label>
+          <select class="vf-input" id="candidate-role" name="role_id" required>
+            <option value="">Select a role</option>
+          </select>
+        </div>
+        <div class="vf-field">
+          <label class="vf-label" for="candidate-stage">Current Stage</label>
+          <select class="vf-input" id="candidate-stage" name="stage">
+            <option value="applied">Applied</option>
+            <option value="assessing">Assessing</option>
+            <option value="ready">Ready</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="vf-btn vf-btn-ghost" id="modal-candidate-cancel">Cancel</button>
+          <button type="submit" class="vf-btn" id="modal-candidate-submit">Add Candidate</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Role Modal -->
+  <div class="modal-overlay" id="modal-role" role="dialog" aria-modal="true" aria-labelledby="modal-role-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-role-title">Add Role</h2>
+        <button class="modal-close" id="modal-role-close" aria-label="Close">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <form id="form-role" class="modal-body">
+        <div class="vf-field">
+          <label class="vf-label" for="role-name">Role Name <span style="color:var(--vf-danger);">*</span></label>
+          <input type="text" class="vf-input" id="role-name" name="name" required placeholder="e.g., Software Engineer">
+        </div>
+        <div class="vf-field">
+          <label class="vf-label" for="role-skills">Required Skills <span style="color:var(--vf-danger);">*</span></label>
+          <textarea class="vf-input" id="role-skills" name="skills" rows="4" required placeholder="One skill per line (e.g., Python, Algorithms, SQL)"></textarea>
+          <p style="font-size:var(--vf-text-xs);color:var(--vf-muted);margin-top:var(--vf-space-1);">Enter one skill per line</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="vf-btn vf-btn-ghost" id="modal-role-cancel">Cancel</button>
+          <button type="submit" class="vf-btn" id="modal-role-submit">Add Role</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Onboarding Modal -->
+  <div class="modal-overlay" id="modal-onboarding" role="dialog" aria-modal="true" aria-labelledby="modal-onboarding-title">
+    <div class="modal" style="max-width:600px;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-onboarding-title">Welcome to Job Readiness Journey</h2>
+        <button class="modal-close" id="modal-onboarding-close" aria-label="Close">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-bottom:var(--vf-space-6);color:var(--vf-muted);">Get started by completing these steps:</p>
+        <div id="onboarding-steps">
+          <div class="onboarding-step" data-step="1">
+            <svg class="onboarding-step-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <div class="onboarding-step-content">
+              <div class="onboarding-step-title">Add your first role</div>
+              <div class="onboarding-step-text">Define roles with required skills (e.g., Software Engineer: Python, Algorithms, SQL)</div>
+            </div>
+            <button class="vf-btn" style="padding:var(--vf-space-1) var(--vf-space-3);font-size:var(--vf-text-sm);" data-action="add-role">Add Role</button>
+          </div>
+          <div class="onboarding-step" data-step="2">
+            <svg class="onboarding-step-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            <div class="onboarding-step-content">
+              <div class="onboarding-step-title">Add a candidate</div>
+              <div class="onboarding-step-text">Create a candidate profile and assign them to a role</div>
+            </div>
+            <button class="vf-btn" style="padding:var(--vf-space-1) var(--vf-space-3);font-size:var(--vf-text-sm);" data-action="add-candidate">Add Candidate</button>
+          </div>
+          <div class="onboarding-step" data-step="3">
+            <svg class="onboarding-step-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            <div class="onboarding-step-content">
+              <div class="onboarding-step-title">Create an assessment</div>
+              <div class="onboarding-step-text">Run a JD match or skill assessment for your candidate</div>
+            </div>
+            <button class="vf-btn" style="padding:var(--vf-space-1) var(--vf-space-3);font-size:var(--vf-text-sm);" data-action="create-assessment">Create Assessment</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="vf-btn" id="modal-onboarding-done">Continue to Dashboard</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // State
+    const state = {
+      candidates: [],
+      roles: [],
+      assessments: [],
+      interviews: [],
+      currentPage: 'dashboard',
+      editingId: null
+    };
+
+    // DOM Elements
+    const pages = document.querySelectorAll('.page');
+    const navLinks = document.querySelectorAll('.nav-link');
+    const modals = {
+      candidate: document.getElementById('modal-candidate'),
+      role: document.getElementById('modal-role'),
+      onboarding: document.getElementById('modal-onboarding')
+    };
+
+    // API Base
+    const API_BASE = '/api';
+
+    // Initialize
+    async function init() {
+      await loadRoles();
+      await loadCandidates();
+      setupEventListeners();
+      checkOnboarding();
+      showPage('dashboard');
+    }
+
+    // Check if onboarding needed
+    function checkOnboarding() {
+      const onboarded = localStorage.getItem('jrj_onboarded');
+      if (!onboarded && state.roles.length === 0) {
+        openModal('onboarding');
+      }
+    }
+
+    // Event Listeners
+    function setupEventListeners() {
+      // Navigation
+      navLinks.forEach(link => {
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          const page = link.dataset.page;
+          showPage(page);
+        });
+      });
+
+      // Modals
+      document.querySelectorAll('[id^="btn-add-candidate"]').forEach(btn => {
+        btn.addEventListener('click', () => openCandidateModal());
+      });
+      document.querySelectorAll('[id^="btn-add-role"]').forEach(btn => {
+        btn.addEventListener('click', () => openRoleModal());
+      });
+      document.querySelectorAll('[id^="btn-create-assessment"]').forEach(btn => {
+        btn.addEventListener('click', () => alert('Assessment creation coming soon')); 
+      });
+      document.querySelectorAll('[id^="btn-schedule-interview"]').forEach(btn => {
+        btn.addEventListener('click', () => alert('Interview scheduling coming soon'));
+      });
+
+      // Modal close buttons
+      Object.entries(modals).forEach(([key, modal]) => {
+        modal.querySelector('.modal-close').addEventListener('click', () => closeModal(key));
+        modal.querySelectorAll('[id$="-cancel"]').forEach(btn => btn.addEventListener('click', () => closeModal(key)));
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) closeModal(key);
+        });
+      });
+
+      // Forms
+      document.getElementById('form-candidate').addEventListener('submit', handleCandidateSubmit);
+      document.getElementById('form-role').addEventListener('submit', handleRoleSubmit);
+      document.getElementById('modal-onboarding-done').addEventListener('click', () => {
+        localStorage.setItem('jrj_onboarded', 'true');
+        closeModal('onboarding');
+      });
+
+      // Onboarding step actions
+      document.querySelectorAll('#onboarding-steps button[data-action]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const action = btn.dataset.action;
+          if (action === 'add-role') openRoleModal();
+          else if (action === 'add-candidate') openCandidateModal();
+          else if (action === 'create-assessment') alert('Assessment creation coming soon');
+        });
+      });
+
+      // Keyboard
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          Object.keys(modals).forEach(key => {
+            if (modals[key].classList.contains('open')) closeModal(key);
+          });
+        }
+      });
+    }
+
+    // Page Navigation
+    function showPage(pageId) {
+      pages.forEach(page => page.hidden = true);
+      const targetPage = document.getElementById(`page-${pageId}`);
+      if (targetPage) targetPage.hidden = false;
+
+      navLinks.forEach(link => {
+        link.classList.toggle('active', link.dataset.page === pageId);
+      });
+
+      state.currentPage = pageId;
+      updatePageData(pageId);
+    }
+
+    async function updatePageData(pageId) {
+      switch(pageId) {
+        case 'dashboard': await updateDashboard(); break;
+        case 'candidates': await renderCandidatesList(); break;
+        case 'funnel': await updateFunnel(); break;
+      }
+    }
+
+    // API Calls
+    async function apiGet(endpoint) {
+      const res = await fetch(`${API_BASE}${endpoint}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    async function apiPost(endpoint, data) {
+      const res = await fetch(`${API_BASE}${endpoint}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    async function apiDelete(endpoint) {
+      const res = await fetch(`${API_BASE}${endpoint}`, {method: 'DELETE'});
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    // Load Data
+    async function loadRoles() {
+      try {
+        state.roles = await apiGet('/roles');
+        updateRoleSelects();
+      } catch (e) {
+        console.error('Failed to load roles:', e);
+      }
+    }
+
+    async function loadCandidates() {
+      try {
+        state.candidates = await apiGet('/candidates');
+      } catch (e) {
+        console.error('Failed to load candidates:', e);
+      }
+    }
+
+    function updateRoleSelects() {
+      const selects = document.querySelectorAll('[name="role_id"]');
+      selects.forEach(select => {
+        const currentValue = select.value;
+        select.innerHTML = '<option value="">Select a role</option>' +
+          state.roles.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+        select.value = currentValue;
+      });
+    }
+
+    // Render Functions
+    async function updateDashboard() {
+      document.getElementById('stat-candidates').textContent = state.candidates.length;
+      document.getElementById('stat-assessments').textContent = state.assessments.length;
+      document.getElementById('stat-interviews').textContent = state.interviews.length;
+
+      const recent = state.candidates.slice(-5).reverse();
+      const container = document.getElementById('recent-candidates');
+      if (recent.length === 0) {
+        container.innerHTML = `
+          <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          <h3 class="empty-state-title">No candidates yet</h3>
+          <p class="empty-state-text">Add your first candidate to start tracking their job readiness journey.</p>
+          <button class="vf-btn" id="btn-add-candidate-2">Add Candidate</button>
+        `;
+        container.querySelector('#btn-add-candidate-2').addEventListener('click', () => openCandidateModal());
+      } else {
+        container.innerHTML = recent.map(c => `
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:var(--vf-space-3);border-bottom:1px solid var(--vf-border);">
+            <div>
+              <div style="font-weight:500;">${c.name}</div>
+              <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">${c.email} • ${c.role_name || 'No role'}</div>
+            </div>
+            <span class="vf-badge" style="background:color-mix(in srgb, var(--vf-primary) 15%, transparent);color:var(--vf-primary);">${c.stage}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    async function renderCandidatesList() {
+      const container = document.getElementById('candidates-list');
+      if (state.candidates.length === 0) {
+        container.innerHTML = `
+          <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          <h3 class="empty-state-title">No candidates found</h3>
+          <p class="empty-state-text">Get started by adding a candidate to the system.</p>
+          <button class="vf-btn" id="btn-add-candidate-4">Add Candidate</button>
+        `;
+        container.querySelector('#btn-add-candidate-4').addEventListener('click', () => openCandidateModal());
+        return;
+      }
+
+      container.innerHTML = `
+        <table class="vf-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Stage</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${state.candidates.map(c => `
+              <tr>
+                <td>${c.name}</td>
+                <td>${c.email}</td>
+                <td>${c.role_name || '-'}</td>
+                <td><span class="vf-badge" style="background:color-mix(in srgb, var(--vf-primary) 15%, transparent);color:var(--vf-primary);">${c.stage}</span></td>
+                <td>
+                  <button class="vf-btn vf-btn-ghost" style="padding:var(--vf-space-1) var(--vf-space-2);font-size:var(--vf-text-xs);" data-edit-candidate="${c.id}">Edit</button>
+                  <button class="vf-btn vf-btn-ghost" style="padding:var(--vf-space-1) var(--vf-space-2);font-size:var(--vf-text-xs);color:var(--vf-danger);" data-delete-candidate="${c.id}">Delete</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+
+      container.querySelectorAll('[data-edit-candidate]').forEach(btn => {
+        btn.addEventListener('click', () => openCandidateModal(btn.dataset.editCandidate));
+      });
+      container.querySelectorAll('[data-delete-candidate]').forEach(btn => {
+        btn.addEventListener('click', () => deleteCandidate(btn.dataset.deleteCandidate));
+      });
+    }
+
+    async function updateFunnel() {
+      try {
+        const data = await apiGet('/analytics/funnel');
+        document.getElementById('funnel-applied').textContent = data.applied || 0;
+        document.getElementById('funnel-assessing').textContent = data.assessing || 0;
+        document.getElementById('funnel-ready').textContent = data.ready || 0;
+
+        const tbody = document.getElementById('funnel-table-body');
+        const total = (data.applied || 0) + (data.assessing || 0) + (data.ready || 0);
+        tbody.innerHTML = [
+          {stage: 'Applied', count: data.applied || 0},
+          {stage: 'Assessing', count: data.assessing || 0},
+          {stage: 'Ready', count: data.ready || 0}
+        ].map(item => `
+          <tr>
+            <td>${item.stage}</td>
+            <td>${item.count}</td>
+            <td>${total > 0 ? ((item.count / total) * 100).toFixed(1) : 0}%</td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        console.error('Failed to load funnel:', e);
+      }
+    }
+
+    // Modals
+    function openModal(key) {
+      modals[key].classList.add('open');
+      document.body.style.overflow = 'hidden';
+      // Focus first input
+      setTimeout(() => {
+        const input = modals[key].querySelector('input, select, textarea');
+        if (input) input.focus();
+      }, 100);
+    }
+
+    function closeModal(key) {
+      modals[key].classList.remove('open');
+      document.body.style.overflow = '';
+      // Reset forms
+      const form = modals[key].querySelector('form');
+      if (form) form.reset();
+      state.editingId = null;
+      document.getElementById('modal-candidate-title').textContent = 'Add Candidate';
+      document.getElementById('modal-role-title').textContent = 'Add Role';
+    }
+
+    function openCandidateModal(candidateId = null) {
+      state.editingId = candidateId;
+      const form = document.getElementById('form-candidate');
+      form.reset();
+      
+      if (candidateId) {
+        const candidate = state.candidates.find(c => c.id === candidateId);
+        if (candidate) {
+          document.getElementById('modal-candidate-title').textContent = 'Edit Candidate';
+          document.getElementById('candidate-name').value = candidate.name;
+          document.getElementById('candidate-email').value = candidate.email;
+          document.getElementById('candidate-role').value = candidate.role_id || '';
+          document.getElementById('candidate-stage').value = candidate.stage;
+        }
+      } else {
+        document.getElementById('modal-candidate-title').textContent = 'Add Candidate';
+      }
+      openModal('candidate');
+    }
+
+    function openRoleModal(roleId = null) {
+      state.editingId = roleId;
+      const form = document.getElementById('form-role');
+      form.reset();
+      
+      if (roleId) {
+        const role = state.roles.find(r => r.id === roleId);
+        if (role) {
+          document.getElementById('modal-role-title').textContent = 'Edit Role';
+          document.getElementById('role-name').value = role.name;
+          document.getElementById('role-skills').value = (role.skills || []).join('\n');
+        }
+      } else {
+        document.getElementById('modal-role-title').textContent = 'Add Role';
+      }
+      openModal('role');
+    }
+
+    // Form Handlers
+    async function handleCandidateSubmit(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const data = {
+        name: formData.get('name'),
+        email: formData.get('email'),
+        role_id: formData.get('role_id') || null,
+        stage: formData.get('stage')
+      };
+
+      try {
+        if (state.editingId) {
+          await apiPost(`/candidates/${state.editingId}`, data);
+        } else {
+          await apiPost('/candidates', data);
+        }
+        closeModal('candidate');
+        await loadCandidates();
+        updatePageData(state.currentPage);
+      } catch (err) {
+        alert('Failed to save candidate: ' + err.message);
+      }
+    }
+
+    async function handleRoleSubmit(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const skills = formData.get('skills').split('\n').map(s => s.trim()).filter(s => s);
+      const data = {
+        name: formData.get('name'),
+        skills
+      };
+
+      try {
+        if (state.editingId) {
+          await apiPost(`/roles/${state.editingId}`, data);
+        } else {
+          await apiPost('/roles', data);
+        }
+        closeModal('role');
+        await loadRoles();
+      } catch (err) {
+        alert('Failed to save role: ' + err.message);
+      }
+    }
+
+    async function deleteCandidate(id) {
+      if (!confirm('Delete this candidate?')) return;
+      try {
+        await apiDelete(`/candidates/${id}`);
+        await loadCandidates();
+        updatePageData(state.currentPage);
+      } catch (err) {
+        alert('Failed to delete candidate: ' + err.message);
+      }
+    }
+
+    // Start
+    init();
+  </script>
+</body>
+</html>
