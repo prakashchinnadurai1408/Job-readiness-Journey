@@ -852,13 +852,13 @@ class JourneyService:
         )
         
         return MentorFlag(
-              id=flag.id,
-              journey_id=flag.journey_id,
-              reason=flag.reason,
-              raised_at=flag.raised_at,
-              resolved_at=now,
-              owner=owner,
-          )
+            id=flag.id,
+            journey_id=flag.journey_id,
+            reason=flag.reason,
+            raised_at=flag.raised_at,
+            resolved_at=now,
+            owner=owner,
+        )
 
     # --- Candidates CRUD ---
 
