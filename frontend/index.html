@@ -1075,17 +1075,38 @@
           `;
           return;
         }
-        // Simple bar chart using CSS
-        const maxAvg = Math.max(...data.map(d => d.avg_pct || 0));
-        container.innerHTML = data.map(d => `
-          <div class="chart-bar-row">
-            <div class="chart-bar-label" style="width:160px;">${escapeHtml(d.skill)}</div>
-            <div class="chart-bar-track" style="flex:1;height:28px;">
-              <div class="chart-bar-fill" style="width:${d.avg_pct || 0}%;background:var(--vf-primary);" title="${d.avg_pct || 0}%"></div>
-            </div>
-            <div class="chart-bar-value" style="width:60px;text-align:right;font-variant-numeric:tabular-nums;">${d.avg_pct || 0}%</div>
-          </div>
-        `).join('');
+        // Simple bar chart using CSS - safe DOM manipulation
+        container.innerHTML = '';
+        data.forEach(d => {
+          const row = document.createElement('div');
+          row.className = 'chart-bar-row';
+
+          const label = document.createElement('div');
+          label.className = 'chart-bar-label';
+          label.style.width = '160px';
+          label.textContent = d.skill;
+
+          const track = document.createElement('div');
+          track.className = 'chart-bar-track';
+          track.style.cssText = 'flex:1;height:28px;';
+
+          const fill = document.createElement('div');
+          fill.className = 'chart-bar-fill';
+          fill.style.width = `${d.avg_pct || 0}%`;
+          fill.style.background = 'var(--vf-primary)';
+          fill.title = `${d.avg_pct || 0}%`;
+
+          const value = document.createElement('div');
+          value.className = 'chart-bar-value';
+          value.style.cssText = 'width:60px;text-align:right;font-variant-numeric:tabular-nums;';
+          value.textContent = `${d.avg_pct || 0}%`;
+
+          track.appendChild(fill);
+          row.appendChild(label);
+          row.appendChild(track);
+          row.appendChild(value);
+          container.appendChild(row);
+        });
       } catch (e) {
         console.error('Failed to load skill gaps:', e);
       }
@@ -1109,8 +1130,24 @@
         const values = bands.map(b => data.find(d => d.band === b)?.count || 0);
         const total = values.reduce((a, b) => a + b, 0);
 
-        let svg = '<svg class="chart-donut" viewBox="0 0 120 120" role="img" aria-label="Readiness distribution">
-          <circle cx="60" cy="60" r="50" fill="none" stroke="var(--vf-border)" stroke-width="20"></circle>';
+        // Create SVG element safely
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.classList.add('chart-donut');
+        svg.setAttribute('viewBox', '0 0 120 120');
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', 'Readiness distribution');
+
+        // Background circle
+        const bgCircle = document.createElementNS(svgNS, 'circle');
+        bgCircle.setAttribute('cx', '60');
+        bgCircle.setAttribute('cy', '60');
+        bgCircle.setAttribute('r', '50');
+        bgCircle.setAttribute('fill', 'none');
+        bgCircle.setAttribute('stroke', 'var(--vf-border)');
+        bgCircle.setAttribute('stroke-width', '20');
+        svg.appendChild(bgCircle);
+
         let start = -90;
         values.forEach((val, i) => {
           if (val > 0 && total > 0) {
@@ -1123,25 +1160,61 @@
             const y1 = 60 + 50 * Math.sin(start * Math.PI / 180);
             const x2 = 60 + 50 * Math.cos((start + angle) * Math.PI / 180);
             const y2 = 60 + 50 * Math.sin((start + angle) * Math.PI / 180);
-            svg += `<path d="M${x1},${y1} A50,50 0 ${largeArc},1 ${x2},${y2}" fill="none" stroke="${colors[i]}" stroke-width="20" stroke-linecap="round"></path>`;
+
+            const path = document.createElementNS(svgNS, 'path');
+            path.setAttribute('d', `M${x1},${y1} A50,50 0 ${largeArc},1 ${x2},${y2}`);
+            path.setAttribute('fill', 'none');
+            path.setAttribute('stroke', colors[i]);
+            path.setAttribute('stroke-width', '20');
+            path.setAttribute('stroke-linecap', 'round');
+            svg.appendChild(path);
+
             // Label
             if (angle > 15) {
-              svg += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="10" fill="var(--vf-text)" font-weight="600">${((val/total)*100).toFixed(0)}%</text>`;
+              const text = document.createElementNS(svgNS, 'text');
+              text.setAttribute('x', x.toString());
+              text.setAttribute('y', (y + 4).toString());
+              text.setAttribute('text-anchor', 'middle');
+              text.setAttribute('font-size', '10');
+              text.setAttribute('fill', 'var(--vf-text)');
+              text.setAttribute('font-weight', '600');
+              text.textContent = `${((val/total)*100).toFixed(0)}%`;
+              svg.appendChild(text);
             }
             start += angle;
           }
         });
-        svg += '</svg>';
 
-        const legend = bands.map((b, i) => `
-          <div class="chart-legend-item">
-            <span class="chart-legend-color" style="background:${colors[i]}"></span>
-            <span>${b}</span>
-            <span style="margin-left:auto;font-variant-numeric:tabular-nums;">${values[i]}</span>
-          </div>
-        `).join('');
+        // Create legend
+        const legendContainer = document.createElement('div');
+        legendContainer.className = 'chart-legend';
+        legendContainer.style.cssText = 'display:flex;flex-direction:column;gap:var(--vf-space-2);margin-top:var(--vf-space-4);';
 
-        container.innerHTML = `${svg}<div class="chart-legend" style="display:flex;flex-direction:column;gap:var(--vf-space-2);margin-top:var(--vf-space-4);">${legend}</div>`;
+        bands.forEach((b, i) => {
+          const item = document.createElement('div');
+          item.className = 'chart-legend-item';
+          item.style.cssText = 'display:flex;align-items:center;gap:var(--vf-space-2);';
+
+          const colorSpan = document.createElement('span');
+          colorSpan.className = 'chart-legend-color';
+          colorSpan.style.cssText = `width:12px;height:12px;border-radius:var(--vf-radius-sm);background:${colors[i]};`;
+
+          const labelSpan = document.createElement('span');
+          labelSpan.textContent = b;
+
+          const valueSpan = document.createElement('span');
+          valueSpan.style.cssText = 'margin-left:auto;font-variant-numeric:tabular-nums;';
+          valueSpan.textContent = values[i].toString();
+
+          item.appendChild(colorSpan);
+          item.appendChild(labelSpan);
+          item.appendChild(valueSpan);
+          legendContainer.appendChild(item);
+        });
+
+        container.innerHTML = '';
+        container.appendChild(svg);
+        container.appendChild(legendContainer);
       } catch (e) {
         console.error('Failed to load readiness:', e);
       }
