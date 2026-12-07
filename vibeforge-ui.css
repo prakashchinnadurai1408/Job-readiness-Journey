@@ -8,12 +8,12 @@
   
   --vf-text: #e6edf3;
   --vf-text-muted: #94a3b8;
-  --vf-text-subtle: #64748b;
+  --vf-text-subtle: #9ca3af;
   
-  --vf-primary: #8b5cf6;
-  --vf-primary-hover: #7c3aed;
+  --vf-primary: #7c3aed;
+  --vf-primary-hover: #6d28d9;
   --vf-primary-fg: #ffffff;
-  --vf-primary-soft: rgba(139, 92, 246, 0.12);
+  --vf-primary-soft: rgba(124, 58, 237, 0.12);
   
   --vf-success: #16a34a;
   --vf-success-hover: #15803d;
@@ -78,8 +78,8 @@
   --vf-slow: 300ms ease;
   
   /* ===== Focus Ring ===== */
-  --vf-focus-ring: 0 0 0 3px rgba(139, 92, 246, 0.4);
-  --vf-focus-ring-inset: inset 0 0 0 2px #8b5cf6;
+  --vf-focus-ring: 0 0 0 3px rgba(124, 58, 237, 0.4);
+  --vf-focus-ring-inset: inset 0 0 0 2px #7c3aed;
   
   /* ===== Layout ===== */
   --vf-sidebar-width: 240px;
