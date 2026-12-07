@@ -1,313 +1,75 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Job Readiness Journey</title>
-  <link rel="stylesheet" href="vibeforge-ui.css">
-  <style>
-    :root {
-      --vf-sidebar-width: 260px;
-      --vf-topbar-height: 60px;
-    }
-    .app-shell {
-      display: grid;
-      grid-template-columns: var(--vf-sidebar-width) 1fr;
-      grid-template-rows: var(--vf-topbar-height) 1fr;
-      grid-template-areas:
-        "topbar topbar"
-        "sidebar content";
-      min-height: 100vh;
-    }
-    .vf-topbar {
-      grid-area: topbar;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 var(--vf-space-6);
-      border-bottom: 1px solid var(--vf-border);
-      background: var(--vf-surface);
-      position: sticky;
-      top: 0;
-      z-index: 100;
-    }
-    .vf-sidebar {
-      grid-area: sidebar;
-      border-right: 1px solid var(--vf-border);
-      background: var(--vf-surface);
-      padding: var(--vf-space-6);
-      overflow-y: auto;
-      position: sticky;
-      top: var(--vf-topbar-height);
-      height: calc(100vh - var(--vf-topbar-height));
-    }
-    .vf-content {
-      grid-area: content;
-      padding: var(--vf-space-6);
-      overflow-y: auto;
-    }
-    .nav-section {
-      margin-bottom: var(--vf-space-8);
-    }
-    .nav-section-title {
-      font-size: var(--vf-text-xs);
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--vf-muted);
-      margin-bottom: var(--vf-space-3);
-    }
-    .nav-link {
-      display: flex;
-      align-items: center;
-      gap: var(--vf-space-3);
-      padding: var(--vf-space-2) var(--vf-space-3);
-      border-radius: var(--vf-radius-md);
-      color: var(--vf-text);
-      text-decoration: none;
-      font-size: var(--vf-text-sm);
-      transition: background var(--vf-fast);
-    }
-    .nav-link:hover {
-      background: var(--vf-muted);
-    }
-    .nav-link.active {
-      background: var(--vf-primary);
-      color: white;
-    }
-    .nav-link svg {
-      width: 20px;
-      height: 20px;
-      flex-shrink: 0;
-    }
-    .user-menu {
-      display: flex;
-      align-items: center;
-      gap: var(--vf-space-4);
-    }
-    .user-avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: var(--vf-primary);
-      color: white;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 600;
-      font-size: var(--vf-text-sm);
-    }
-    .page-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: var(--vf-space-6);
-    }
-    .page-title {
-      font-size: var(--vf-text-2xl);
-      font-weight: 700;
-    }
-    .page-subtitle {
-      color: var(--vf-muted);
-      font-size: var(--vf-text-sm);
-    }
-    .empty-state {
-      text-align: center;
-      padding: var(--vf-space-12) var(--vf-space-6);
-    }
-    .empty-state-icon {
-      width: 64px;
-      height: 64px;
-      margin: 0 auto var(--vf-space-4);
-      color: var(--vf-muted);
-    }
-    .empty-state-title {
-      font-size: var(--vf-text-lg);
-      font-weight: 600;
-      margin-bottom: var(--vf-space-2);
-    }
-    .empty-state-text {
-      color: var(--vf-muted);
-      margin-bottom: var(--vf-space-6);
-    }
-    .onboarding-step {
-      display: flex;
-      align-items: flex-start;
-      gap: var(--vf-space-4);
-      padding: var(--vf-space-4);
-      border-radius: var(--vf-radius-md);
-      background: var(--vf-surface);
-      border: 1px solid var(--vf-border);
-      margin-bottom: var(--vf-space-3);
-    }
-    .onboarding-step.complete {
-      border-color: var(--vf-success);
-      background: color-mix(in srgb, var(--vf-success) 5%, transparent);
-    }
-    .onboarding-step-icon {
-      width: 24px;
-      height: 24px;
-      flex-shrink: 0;
-      margin-top: 2px;
-    }
-    .onboarding-step.complete .onboarding-step-icon {
-      color: var(--vf-success);
-    }
-    .onboarding-step-content {
-      flex: 1;
-    }
-    .onboarding-step-title {
-      font-weight: 600;
-      margin-bottom: var(--vf-space-1);
-    }
-    .onboarding-step-text {
-      font-size: var(--vf-text-sm);
-      color: var(--vf-muted);
-    }
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.5);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: var(--vf-space-4);
-      z-index: 1000;
-      opacity: 0;
-      visibility: hidden;
-      transition: opacity var(--vf-fast), visibility var(--vf-fast);
-    }
-    .modal-overlay.open {
-      opacity: 1;
-      visibility: visible;
-    }
-    .modal {
-      background: var(--vf-surface);
-      border-radius: var(--vf-radius-lg);
-      box-shadow: var(--vf-shadow-xl);
-      width: 100%;
-      max-width: 560px;
-      max-height: 90vh;
-      overflow-y: auto;
-      transform: scale(0.95);
-      transition: transform var(--vf-fast);
-    }
-    .modal-overlay.open .modal {
-      transform: scale(1);
-    }
-    .modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: var(--vf-space-6);
-      border-bottom: 1px solid var(--vf-border);
-    }
-    .modal-title {
-      font-size: var(--vf-text-lg);
-      font-weight: 600;
-    }
-    .modal-close {
-      background: none;
-      border: none;
-      cursor: pointer;
-      color: var(--vf-muted);
-      padding: var(--vf-space-1);
-      border-radius: var(--vf-radius-md);
-    }
-    .modal-close:hover {
-      background: var(--vf-muted);
-      color: var(--vf-text);
-    }
-    .modal-body {
-      padding: var(--vf-space-6);
-    }
-    .modal-footer {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--vf-space-3);
-      padding: var(--vf-space-4) var(--vf-space-6);
-      border-top: 1px solid var(--vf-border);
-    }
-    @media (max-width: 768px) {
-      .app-shell {
-        grid-template-columns: 1fr;
-        grid-template-rows: var(--vf-topbar-height) auto 1fr;
-        grid-template-areas:
-          "topbar"
-          "sidebar"
-          "content";
-      }
-      .vf-sidebar {
-        position: static;
-        height: auto;
-        border-right: none;
-        border-bottom: 1px solid var(--vf-border);
-      }
-    }
-  </style>
-</head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Readiness Journey</title>
+    <link rel="stylesheet" href="vibeforge-ui.css">
+  </head>
 <body>
-  <div class="app-shell">
-    <header class="vf-topbar" role="banner">
-      <div style="display:flex;align-items:center;gap:var(--vf-space-4);">
-        <button class="vf-btn vf-btn-ghost" id="sidebar-toggle" aria-label="Toggle navigation" style="display:none;">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-        </button>
-        <h1 style="font-size:var(--vf-text-lg);font-weight:700;color:var(--vf-primary);">Job Readiness Journey</h1>
-      </div>
-      <div class="user-menu">
-        <span style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Demo User</span>
-        <div class="user-avatar">DJ</div>
-        <button class="vf-btn vf-btn-ghost" style="padding:var(--vf-space-1) var(--vf-space-3);">Settings</button>
-      </div>
-    </header>
-    <nav class="vf-sidebar" aria-label="Main navigation">
-      <div class="nav-section">
-        <div class="nav-section-title">Journey</div>
-        <a href="#dashboard" class="nav-link active" data-page="dashboard">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg>
-          Dashboard
-        </a>
-        <a href="#candidates" class="nav-link" data-page="candidates">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-          Candidates
-        </a>
-        <a href="#assessments" class="nav-link" data-page="assessments">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-          Assessments
-        </a>
-        <a href="#interviews" class="nav-link" data-page="interviews">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-          Interviews
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Analytics</div>
-        <a href="#funnel" class="nav-link" data-page="funnel">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"></path><path d="M7 16l4-4 4 4"></path><path d="M15 12l4-4 4 4"></path><path d="M23 8l-4 4-4-4"></path></svg>
-          Funnel
-        </a>
-        <a href="#skill-gaps" class="nav-link" data-page="skill-gaps">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 1v2"></path><path d="M12 21v2"></path><path d="M4.22 4.22l1.42 1.42"></path><path d="M18.36 18.36l1.42 1.42"></path><path d="M1 12h2"></path><path d="M21 12h2"></path><path d="M4.22 19.78l1.42-1.42"></path><path d="M18.36 5.64l1.42-1.42"></path></svg>
-          Skill Gaps
-        </a>
-        <a href="#readiness" class="nav-link" data-page="readiness">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
-          Readiness
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Settings</div>
-        <a href="#roles" class="nav-link" data-page="roles">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
-          Roles & Skills
-        </a>
-        <a href="#integrations" class="nav-link" data-page="integrations">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="7" height="7"></rect><path d="M16 8V5a2 2 0 0 0-2-2h-3"></path><rect x="15" y="14" width="7" height="7"></rect><path d="M8 16h3a2 2 0 0 1 2 2v3"></path></svg>
-          Integrations
-        </a>
-      </div>
-    </nav>
+    <div class="app-shell">
+      <header class="vf-topbar" role="banner">
+        <div class="topbar-left">
+          <button class="vf-btn vf-btn-ghost vf-icon-btn" id="sidebar-toggle" aria-label="Toggle navigation" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <h1 class="app-name">Job Readiness Journey</h1>
+        </div>
+        <div class="user-menu">
+          <div class="user-info">
+            <span class="user-name">Demo User</span>
+          </div>
+          <div class="user-avatar">DJ</div>
+          <button class="vf-btn vf-btn-ghost" id="btn-user-settings">Settings</button>
+        </div>
+      </header>
+      <nav class="vf-sidebar" aria-label="Main navigation">
+        <div class="nav-section">
+          <div class="nav-section-title">Journey</div>
+          <a href="#dashboard" class="nav-link active" data-page="dashboard" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg>
+            <span>Dashboard</span>
+          </a>
+          <a href="#candidates" class="nav-link" data-page="candidates">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            <span>Candidates</span>
+          </a>
+          <a href="#assessments" class="nav-link" data-page="assessments">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            <span>Assessments</span>
+          </a>
+          <a href="#interviews" class="nav-link" data-page="interviews">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            <span>Interviews</span>
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">Analytics</div>
+          <a href="#funnel" class="nav-link" data-page="funnel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16l4-4 4 4"></path><path d="M15 12l4-4 4 4"></path><path d="M23 8l-4 4-4-4"></path></svg>
+            <span>Funnel</span>
+          </a>
+          <a href="#skill-gaps" class="nav-link" data-page="skill-gaps">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 1v2"></path><path d="M12 21v2"></path><path d="M4.22 4.22l1.42 1.42"></path><path d="M18.36 18.36l1.42 1.42"></path><path d="M1 12h2"></path><path d="M21 12h2"></path><path d="M4.22 19.78l1.42-1.42"></path><path d="M18.36 5.64l1.42-1.42"></path></svg>
+            <span>Skill Gaps</span>
+          </a>
+          <a href="#readiness" class="nav-link" data-page="readiness">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+            <span>Readiness</span>
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">Settings</div>
+          <a href="#roles" class="nav-link" data-page="roles">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+            <span>Roles & Skills</span>
+          </a>
+          <a href="#integrations" class="nav-link" data-page="integrations">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="2" width="7" height="7"></rect><path d="M16 8V5a2 2 0 0 0-2-2h-3"></path><rect x="15" y="14" width="7" height="7"></rect><path d="M8 16h3a2 2 0 0 1 2 2v3"></path></svg>
+            <span>Integrations</span>
+          </a>
+        </div>
+      </nav>
     <main class="vf-content" role="main">
       <!-- Dashboard Page -->
       <section id="page-dashboard" class="page" aria-labelledby="dashboard-title">
@@ -319,29 +81,46 @@
           <button class="vf-btn" id="btn-add-candidate">Add Candidate</button>
         </header>
         <div class="vf-grid vf-grid-3" style="margin-bottom:var(--vf-space-8);">
-          <div class="vf-card" style="padding:var(--vf-space-6);">
-            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);margin-bottom:var(--vf-space-2);">Total Candidates</div>
-            <div style="font-size:var(--vf-text-3xl);font-weight:700;color:var(--vf-primary);" id="stat-candidates">0</div>
+          <div class="vf-card kpi-card">
+            <div class="kpi-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            </div>
+            <div class="kpi-content">
+              <div class="kpi-label">Total Candidates</div>
+              <div class="kpi-value" id="stat-candidates">0</div>
+              <div class="kpi-trend" id="stat-candidates-trend"></div>
+            </div>
           </div>
-          <div class="vf-card" style="padding:var(--vf-space-6);">
-            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);margin-bottom:var(--vf-space-2);">Active Assessments</div>
-            <div style="font-size:var(--vf-text-3xl);font-weight:700;" id="stat-assessments">0</div>
+          <div class="vf-card kpi-card">
+            <div class="kpi-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            </div>
+            <div class="kpi-content">
+              <div class="kpi-label">Active Assessments</div>
+              <div class="kpi-value" id="stat-assessments">0</div>
+              <div class="kpi-trend" id="stat-assessments-trend"></div>
+            </div>
           </div>
-          <div class="vf-card" style="padding:var(--vf-space-6);">
-            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);margin-bottom:var(--vf-space-2);">Scheduled Interviews</div>
-            <div style="font-size:var(--vf-text-3xl);font-weight:700;" id="stat-interviews">0</div>
+          <div class="vf-card kpi-card">
+            <div class="kpi-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            </div>
+            <div class="kpi-content">
+              <div class="kpi-label">Scheduled Interviews</div>
+              <div class="kpi-value" id="stat-interviews">0</div>
+              <div class="kpi-trend" id="stat-interviews-trend"></div>
+            </div>
           </div>
         </div>
         <div class="vf-card">
-          <div style="padding:var(--vf-space-6);border-bottom:1px solid var(--vf-border);display:flex;align-items:center;justify-content:space-between;">
-            <h2 style="font-size:var(--vf-text-lg);font-weight:600;">Recent Candidates</h2>
-            <a href="#candidates" class="vf-btn vf-btn-ghost" style="font-size:var(--vf-text-sm);">View All</a>
+          <div class="card-header">
+            <h2 class="card-title">Recent Candidates</h2>
+            <a href="#candidates" class="vf-btn vf-btn-ghost vf-btn-sm">View All</a>
           </div>
-          <div id="recent-candidates" class="empty-state" style="padding:var(--vf-space-12);">
+          <div id="recent-candidates" class="empty-state">
             <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
             <h3 class="empty-state-title">No candidates yet</h3>
             <p class="empty-state-text">Add your first candidate to start tracking their job readiness journey.</p>
-            <button class="vf-btn" id="btn-add-candidate-2">Add Candidate</button>
           </div>
         </div>
       </section>
@@ -355,8 +134,25 @@
           </div>
           <button class="vf-btn" id="btn-add-candidate-3">Add Candidate</button>
         </header>
+        <div class="vf-toolbar">
+          <div class="toolbar-search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search" class="vf-input" id="candidates-search" placeholder="Search candidates..." aria-label="Search candidates">
+          </div>
+          <div class="toolbar-filters">
+            <select class="vf-input" id="candidates-filter-stage" aria-label="Filter by stage">
+              <option value="">All Stages</option>
+              <option value="applied">Applied</option>
+              <option value="assessing">Assessing</option>
+              <option value="ready">Ready</option>
+            </select>
+            <select class="vf-input" id="candidates-filter-role" aria-label="Filter by role">
+              <option value="">All Roles</option>
+            </select>
+          </div>
+        </div>
         <div class="vf-card">
-          <div id="candidates-list" class="empty-state" style="padding:var(--vf-space-12);">
+          <div id="candidates-list" class="empty-state">
             <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
             <h3 class="empty-state-title">No candidates found</h3>
             <p class="empty-state-text">Get started by adding a candidate to the system.</p>
@@ -374,12 +170,27 @@
           </div>
           <button class="vf-btn" id="btn-create-assessment">Create Assessment</button>
         </header>
+        <div class="vf-toolbar">
+          <div class="toolbar-search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search" class="vf-input" id="assessments-search" placeholder="Search assessments..." aria-label="Search assessments">
+          </div>
+          <div class="toolbar-filters">
+            <select class="vf-input" id="assessments-filter-candidate" aria-label="Filter by candidate">
+              <option value="">All Candidates</option>
+            </select>
+            <select class="vf-input" id="assessments-filter-type" aria-label="Filter by type">
+              <option value="">All Types</option>
+              <option value="jd_match">JD Match</option>
+              <option value="skill">Skill Assessment</option>
+            </select>
+          </div>
+        </div>
         <div class="vf-card">
-          <div class="empty-state" style="padding:var(--vf-space-12);">
+          <div id="assessments-list" class="empty-state">
             <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
             <h3 class="empty-state-title">No assessments yet</h3>
             <p class="empty-state-text">Create assessments to evaluate candidate skills against job descriptions.</p>
-            <button class="vf-btn" id="btn-create-assessment-2">Create Assessment</button>
           </div>
         </div>
       </section>
@@ -393,12 +204,28 @@
           </div>
           <button class="vf-btn" id="btn-schedule-interview">Schedule Interview</button>
         </header>
+        <div class="vf-toolbar">
+          <div class="toolbar-search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search" class="vf-input" id="interviews-search" placeholder="Search interviews..." aria-label="Search interviews">
+          </div>
+          <div class="toolbar-filters">
+            <select class="vf-input" id="interviews-filter-stage" aria-label="Filter by stage">
+              <option value="">All Stages</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <select class="vf-input" id="interviews-filter-candidate" aria-label="Filter by candidate">
+              <option value="">All Candidates</option>
+            </select>
+          </div>
+        </div>
         <div class="vf-card">
-          <div class="empty-state" style="padding:var(--vf-space-12);">
+          <div id="interviews-list" class="empty-state">
             <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
             <h3 class="empty-state-title">No interviews scheduled</h3>
             <p class="empty-state-text">Schedule interviews to evaluate candidates in real-time.</p>
-            <button class="vf-btn" id="btn-schedule-interview-2">Schedule Interview</button>
           </div>
         </div>
       </section>
@@ -411,34 +238,86 @@
             <p class="page-subtitle">Track candidate progression through stages</p>
           </div>
         </header>
-        <div class="vf-grid vf-grid-3">
-          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
-            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-primary);" id="funnel-applied">0</div>
-            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Applied</div>
+        <div class="vf-grid vf-grid-3" id="funnel-summary">
+          <div class="vf-card kpi-card">
+            <div class="kpi-icon" style="background:color-mix(in srgb, var(--vf-primary) 15%, transparent);color:var(--vf-primary);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            </div>
+            <div class="kpi-content">
+              <div class="kpi-value" id="funnel-applied">0</div>
+              <div class="kpi-label">Applied</div>
+              <div class="kpi-trend" id="funnel-applied-trend"></div>
+            </div>
           </div>
-          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
-            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-warning);" id="funnel-assessing">0</div>
-            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Assessing</div>
+          <div class="vf-card kpi-card">
+            <div class="kpi-icon" style="background:color-mix(in srgb, var(--vf-warning) 15%, transparent);color:var(--vf-warning);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            </div>
+            <div class="kpi-content">
+              <div class="kpi-value" id="funnel-assessing">0</div>
+              <div class="kpi-label">Assessing</div>
+              <div class="kpi-trend" id="funnel-assessing-trend"></div>
+            </div>
           </div>
-          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
-            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-success);" id="funnel-ready">0</div>
-            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Ready</div>
+          <div class="vf-card kpi-card">
+            <div class="kpi-icon" style="background:color-mix(in srgb, var(--vf-success) 15%, transparent);color:var(--vf-success);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+            </div>
+            <div class="kpi-content">
+              <div class="kpi-value" id="funnel-ready">0</div>
+              <div class="kpi-label">Ready</div>
+              <div class="kpi-trend" id="funnel-ready-trend"></div>
+            </div>
           </div>
         </div>
-        <div class="vf-card" style="margin-top:var(--vf-space-6);padding:var(--vf-space-6);">
-          <h3 style="font-weight:600;margin-bottom:var(--vf-space-4);">Stage Breakdown</h3>
-          <table class="vf-table">
-            <thead>
-              <tr>
-                <th>Stage</th>
-                <th>Count</th>
-                <th>Percentage</th>
-              </tr>
-            </thead>
-            <tbody id="funnel-table-body">
-              <tr><td colspan="3" style="text-align:center;color:var(--vf-muted);">No data available</td></tr>
-            </tbody>
-          </table>
+        <div class="vf-grid vf-grid-2" style="margin-top:var(--vf-space-6);">
+          <div class="vf-card chart-card">
+            <div class="chart-card-header">
+              <div>
+                <h3 class="chart-card-title">Stage Breakdown</h3>
+                <p class="chart-card-desc">Candidate distribution across funnel stages</p>
+              </div>
+            </div>
+            <div class="chart-card-body">
+              <div class="chart-placeholder" id="funnel-chart">
+                <table class="vf-table" aria-label="Funnel stage breakdown">
+                  <thead>
+                    <tr>
+                      <th>Stage</th>
+                      <th>Count</th>
+                      <th>Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody id="funnel-table-body">
+                    <tr><td colspan="3" style="text-align:center;color:var(--vf-muted);">No data available</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="vf-card chart-card">
+            <div class="chart-card-header">
+              <div>
+                <h3 class="chart-card-title">Conversion Rates</h3>
+                <p class="chart-card-desc">Stage-to-stage conversion percentages</p>
+              </div>
+            </div>
+            <div class="chart-card-body">
+              <div class="chart-placeholder" id="funnel-conversion">
+                <table class="vf-table" aria-label="Conversion rates">
+                  <thead>
+                    <tr>
+                      <th>Transition</th>
+                      <th>Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody id="funnel-conversion-body">
+                    <tr><td colspan="2" style="text-align:center;color:var(--vf-muted);">No data available</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -450,8 +329,44 @@
             <p class="page-subtitle">Identify skill gaps across roles</p>
           </div>
         </header>
-        <div class="vf-card">
-          <div class="empty-state" style="padding:var(--vf-space-12);">
+        <div class="vf-grid vf-grid-3" id="skill-gaps-summary" style="display:none;">
+          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
+            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-primary);" id="sg-total-skills">0</div>
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Skills Analyzed</div>
+          </div>
+          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
+            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-warning);" id="sg-avg-gap">0%</div>
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Avg Gap</div>
+          </div>
+          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
+            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-success);" id="sg-ready-skills">0</div>
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Ready Skills</div>
+          </div>
+        </div>
+        <div class="vf-card" style="margin-top:var(--vf-space-6);">
+          <div class="card-header">
+            <div>
+              <h3 style="font-weight:600;">Skill Gap Analysis</h3>
+              <p style="font-size:var(--vf-text-sm);color:var(--vf-muted);margin-top:var(--vf-space-1);">Average proficiency gap by skill across all candidates</p>
+            </div>
+          </div>
+          <div class="vf-table-container">
+            <table class="vf-table">
+              <thead>
+                <tr>
+                  <th>Skill</th>
+                  <th>Candidates</th>
+                  <th>Avg Proficiency</th>
+                  <th>Gap</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="skill-gaps-table-body">
+                <tr><td colspan="5" style="text-align:center;color:var(--vf-muted);padding:var(--vf-space-8);">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="skill-gaps-empty" class="empty-state" style="display:none;padding:var(--vf-space-12);">
             <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"></circle><path d="M12 1v2"></path><path d="M12 21v2"></path><path d="M4.22 4.22l1.42 1.42"></path><path d="M18.36 18.36l1.42 1.42"></path><path d="M1 12h2"></path><path d="M21 12h2"></path><path d="M4.22 19.78l1.42-1.42"></path><path d="M18.36 5.64l1.42-1.42"></path></svg>
             <h3 class="empty-state-title">No skill gap data</h3>
             <p class="empty-state-text">Complete assessments to see skill gap analysis.</p>
@@ -467,12 +382,72 @@
             <p class="page-subtitle">Track candidate readiness over time</p>
           </div>
         </header>
-        <div class="vf-card">
-          <div class="empty-state" style="padding:var(--vf-space-12);">
-            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
-            <h3 class="empty-state-title">No readiness data</h3>
-            <p class="empty-state-text">Candidate readiness scores will appear here as they progress.</p>
+        <div class="vf-grid vf-grid-3" id="readiness-summary" style="display:none;">
+          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
+            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-primary);" id="rd-total-candidates">0</div>
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Total Candidates</div>
           </div>
+          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
+            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-warning);" id="rd-avg-readiness">0%</div>
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Avg Readiness</div>
+          </div>
+          <div class="vf-card" style="padding:var(--vf-space-6);text-align:center;">
+            <div style="font-size:var(--vf-text-4xl);font-weight:700;color:var(--vf-success);" id="rd-job-ready">0</div>
+            <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">Job Ready</div>
+          </div>
+        </div>
+        <div class="vf-card chart-card" style="margin-top:var(--vf-space-6);">
+          <div class="chart-card-header">
+            <div>
+              <h3 class="chart-card-title">Readiness Distribution</h3>
+              <p class="chart-card-desc">Candidates grouped by readiness band</p>
+            </div>
+          </div>
+          <div class="chart-card-body">
+            <div class="chart-placeholder" id="readiness-distribution">
+              <table class="vf-table" aria-label="Readiness distribution">
+                <thead>
+                  <tr>
+                    <th>Band</th>
+                    <th>Count</th>
+                    <th>Percentage</th>
+                  </tr>
+                </thead>
+                <tbody id="readiness-dist-body">
+                  <tr><td colspan="3" style="text-align:center;color:var(--vf-muted);">No data available</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="vf-card chart-card" style="margin-top:var(--vf-space-6);">
+          <div class="chart-card-header">
+            <div>
+              <h3 class="chart-card-title">Readiness Trend</h3>
+              <p class="chart-card-desc">Average readiness score over time</p>
+            </div>
+          </div>
+          <div class="chart-card-body">
+            <div class="chart-placeholder" id="readiness-trend">
+              <table class="vf-table" aria-label="Readiness trend">
+                <thead>
+                  <tr>
+                    <th>Period</th>
+                    <th>Avg Score</th>
+                    <th>Change</th>
+                  </tr>
+                </thead>
+                <tbody id="readiness-trend-body">
+                  <tr><td colspan="3" style="text-align:center;color:var(--vf-muted);">No data available</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div id="readiness-empty" class="empty-state" style="display:none;padding:var(--vf-space-12);">
+          <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+          <h3 class="empty-state-title">No readiness data</h3>
+          <p class="empty-state-text">Candidate readiness scores will appear here as they progress.</p>
         </div>
       </section>
 
