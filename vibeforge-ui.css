@@ -11,7 +11,9 @@
   --vf-text-subtle: #9ca3af;
   
   --vf-primary: #a855f7;           /* Lighter purple: 4.6:1 on #111827 */
-  --vf-primary-hover: #9333ea;       /* Hover state */
+  --vf-primary-hover: #9333ea;       /* Hover state for text */
+  --vf-primary-bg: #4c1d95;          /* Darker purple for button fills with white text (WCAG AA 4.5:1) */
+  --vf-primary-bg-hover: #3f1a7a;
   --vf-primary-fg: #ffffff;
   --vf-primary-soft: rgba(168, 85, 247, 0.12);
   --vf-primary-text: #d8b4fe;        /* Light purple text on dark surfaces (WCAG AA 4.5:1 on #111827) */
@@ -19,7 +21,7 @@
   --vf-primary-border: #7c3aed;      /* Darker purple for borders/outlines */
 
   --vf-success: #22c55e;             /* Lighter green: 4.6:1 on #111827 */
-  --vf-success-hover: #16a34a;
+  --vf-success-hover: #16a34a;       /* Hover state for text */
   --vf-success-soft: rgba(34, 197, 94, 0.12);
   --vf-success-bg: #15803d;          /* Darker green for button fills with white text (WCAG AA 7:1) */
   --vf-success-bg-hover: #166534;
@@ -155,8 +157,8 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.2; font-weight: var(--vf-font-weight-sem
 .text-kpi { font-size: 28px; font-weight: 600; line-height: 1.2; }
 
 /* ===== Links ===== */
-a { color: var(--vf-primary); text-decoration: none; }
-a:hover { text-decoration: underline; }
+  a { color: var(--vf-primary-text); text-decoration: none; }
+  a:hover { color: var(--vf-primary-text-hover); text-decoration: underline; }
 
 /* ===== Buttons ===== */
 .vf-btn {
@@ -167,7 +169,7 @@ a:hover { text-decoration: underline; }
   padding: 10px 18px;
   border-radius: var(--vf-radius-md);
   border: 1px solid transparent;
-  background: var(--vf-primary);
+  background: var(--vf-primary-bg);
   color: var(--vf-primary-fg);
   font-weight: var(--vf-font-weight-semibold);
   font-size: var(--vf-text-sm);
@@ -178,7 +180,7 @@ a:hover { text-decoration: underline; }
   white-space: nowrap;
 }
 
-.vf-btn:hover { background: var(--vf-primary-hover); text-decoration: none; }
+.vf-btn:hover { background: var(--vf-primary-bg-hover); text-decoration: none;
 .vf-btn:active { transform: translateY(1px); }
 .vf-btn:focus-visible { outline: none; box-shadow: var(--vf-focus-ring); }
 .vf-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
@@ -209,18 +211,18 @@ a:hover { text-decoration: underline; }
 }
 
 .vf-btn-danger {
-  background: var(--vf-danger);
+  background: #991b1b;
   color: white;
 }
 
-.vf-btn-danger:hover { background: var(--vf-danger-hover); }
+.vf-btn-danger:hover { background: #7f1d1d; }
 
-.vf-btn-success {
-  background: var(--vf-success);
-  color: white;
-}
+  .vf-btn-success {
+    background: var(--vf-success-bg);
+    color: var(--vf-primary-fg);
+  }
 
-.vf-btn-success:hover { background: var(--vf-success-hover); }
+  .vf-btn-success:hover { background: var(--vf-success-bg-hover); }
 
 .vf-btn-sm { padding: 6px 12px; font-size: var(--vf-text-xs); gap: var(--vf-space-1); }
 .vf-btn-lg { padding: 14px 24px; font-size: var(--vf-text-base); }
@@ -327,10 +329,10 @@ a:hover { text-decoration: underline; }
   border: 1px solid var(--vf-border);
 }
 
-.vf-badge-success { background: var(--vf-success-soft); color: var(--vf-success); border-color: transparent; }
-.vf-badge-warning { background: var(--vf-warning-soft); color: var(--vf-warning); border-color: transparent; }
-.vf-badge-danger { background: var(--vf-danger-soft); color: var(--vf-danger); border-color: transparent; }
-.vf-badge-primary { background: var(--vf-primary-soft); color: var(--vf-primary); border-color: transparent; }
+.vf-badge-success { background: var(--vf-success-soft); color: var(--vf-success-text); border-color: transparent; }
+  .vf-badge-warning { background: var(--vf-warning-soft); color: var(--vf-warning); border-color: transparent; }
+  .vf-badge-danger { background: var(--vf-danger-soft); color: var(--vf-danger); border-color: transparent; }
+  .vf-badge-primary { background: var(--vf-primary-soft); color: var(--vf-primary-text); border-color: transparent; }
 .vf-badge-neutral { background: var(--vf-surface-raised); color: var(--vf-text-muted); border-color: var(--vf-border); }
 
 /* ===== Tables ===== */
