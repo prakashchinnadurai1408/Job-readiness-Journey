@@ -461,7 +461,27 @@
           <button class="vf-btn" id="btn-add-role">Add Role</button>
         </header>
         <div class="vf-card">
-          <div class="empty-state" style="padding:var(--vf-space-12);">
+          <div class="toolbar" style="margin-bottom:var(--vf-space-4);">
+            <div class="toolbar-search">
+              <input type="search" class="vf-input" id="roles-search" placeholder="Search roles..." aria-label="Search roles">
+            </div>
+          </div>
+          <div class="vf-table-container">
+            <table class="vf-table" id="roles-table">
+              <thead>
+                <tr>
+                  <th>Role Name</th>
+                  <th>Skills</th>
+                  <th>Candidates</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="roles-table-body">
+                <tr><td colspan="4" style="text-align:center;color:var(--vf-muted);padding:var(--vf-space-8);">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="roles-empty" class="empty-state" style="display:none;padding:var(--vf-space-12);">
             <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
             <h3 class="empty-state-title">No roles defined</h3>
             <p class="empty-state-text">Create roles with required skills to enable assessments.</p>
@@ -475,19 +495,104 @@
         <header class="page-header">
           <div>
             <h1 id="integrations-title" class="page-title">Integrations</h1>
-            <p class="page-subtitle">Connect external services</p>
+            <p class="page-subtitle">Connect external services and automate workflows</p>
           </div>
         </header>
-        <div class="vf-card" style="padding:var(--vf-space-6);">
-          <h3 style="font-weight:600;margin-bottom:var(--vf-space-4);">n8n Webhook</h3>
-          <div class="vf-field">
-            <label class="vf-label" for="n8n-webhook">Webhook URL</label>
-            <input type="url" class="vf-input" id="n8n-webhook" placeholder="https://your-n8n-instance.com/webhook/...">
-          </div>
-          <div style="margin-top:var(--vf-space-4);display:flex;gap:var(--vf-space-3);">
-            <button class="vf-btn" id="btn-test-webhook">Test Connection</button>
-            <button class="vf-btn vf-btn-ghost" id="btn-save-webhook">Save</button>
-          </div>
+        <div class="vf-grid vf-grid-3" id="integrations-grid">
+          <!-- n8n Webhook Card -->
+          <article class="vf-card integration-card">
+            <div class="integration-header">
+              <div class="integration-icon" style="background:color-mix(in srgb, var(--vf-primary) 15%, transparent);color:var(--vf-primary);">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+              </div>
+              <span class="vf-badge vf-badge-success" id="n8n-status-badge">Not connected</span>
+            </div>
+            <h3 class="integration-title">n8n Webhook</h3>
+            <p class="integration-desc">Connect to n8n for workflow automation and webhook integrations</p>
+            <div class="vf-field" style="margin-top:var(--vf-space-4);">
+              <label class="vf-label" for="n8n-webhook">Webhook URL</label>
+              <input type="url" class="vf-input" id="n8n-webhook" placeholder="https://your-n8n-instance.com/webhook/...">
+            </div>
+            <div style="margin-top:var(--vf-space-4);display:flex;gap:var(--vf-space-3);">
+              <button class="vf-btn" id="btn-test-webhook">Test Connection</button>
+              <button class="vf-btn vf-btn-ghost" id="btn-save-webhook">Save</button>
+            </div>
+          </article>
+          <!-- LinkedIn Integration Card -->
+          <article class="vf-card integration-card">
+            <div class="integration-header">
+              <div class="integration-icon" style="background:color-mix(in srgb, #0a66c2 15%, transparent);color:#0a66c2;">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"></path></svg>
+              </div>
+              <span class="vf-badge" style="background:var(--vf-surface-2);color:var(--vf-muted);">Not connected</span>
+            </div>
+            <h3 class="integration-title">LinkedIn</h3>
+            <p class="integration-desc">Source candidates and post jobs directly to LinkedIn</p>
+            <div style="margin-top:var(--vf-space-4);display:flex;gap:var(--vf-space-3);">
+              <button class="vf-btn" disabled style="opacity:0.5;">Connect</button>
+              <button class="vf-btn vf-btn-ghost" disabled style="opacity:0.5;">Manage</button>
+            </div>
+          </article>
+          <!-- GitHub Integration Card -->
+          <article class="vf-card integration-card">
+            <div class="integration-header">
+              <div class="integration-icon" style="background:color-mix(in srgb, #24292e 15%, transparent);color:#24292e;">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.374 0 0 5.373 0 12c0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23A11.509 11.509 0 0112 5.803c1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576C20.566 21.797 24 17.3 24 12c0-6.627-5.373-12-12-12z"></path></svg>
+              </div>
+              <span class="vf-badge" style="background:var(--vf-surface-2);color:var(--vf-muted);">Not connected</span>
+            </div>
+            <h3 class="integration-title">GitHub</h3>
+            <p class="integration-desc">Sync repositories and evaluate candidate code contributions</p>
+            <div style="margin-top:var(--vf-space-4);display:flex;gap:var(--vf-space-3);">
+              <button class="vf-btn" disabled style="opacity:0.5;">Connect</button>
+              <button class="vf-btn vf-btn-ghost" disabled style="opacity:0.5;">Manage</button>
+            </div>
+          </article>
+          <!-- Slack Integration Card -->
+          <article class="vf-card integration-card">
+            <div class="integration-header">
+              <div class="integration-icon" style="background:color-mix(in srgb, #4a154b 15%, transparent);color:#4a154b;">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M20.071 10.157c-.23-.856-.92-1.584-1.842-1.815-.28-.07-.542-.12-.804-.156.3-.594.492-1.236.584-1.931-.878-.088-1.723-.11-2.523-.413l-.065-.023c-.707-.265-1.45-.413-2.22-.413-.77 0-1.513.148-2.22.413l-.065.023c-.8.303-1.645.325-2.523.413.092.695.284 1.337.584 1.931-.262.036-.524.086-.804.156-.922.231-1.612.959-1.842 1.815-.203.756-.077 1.545.33 2.236.284.482.707.856 1.177 1.1.406.216.835.384 1.28.508-.104.92-.028 1.853.217 2.721.203.723.598 1.395 1.113 1.955.38.413.868.736 1.39.962.62.27 1.337.35 2.08.15.47-.12.92-.337 1.34-.67.55-.45.987-1.06 1.28-1.76.38-.866.517-1.82.217-2.721.445-.124.874-.292 1.28-.508.47-.244.893-.618 1.177-1.1.407-.69.533-1.48.33-2.236zm-1.268 5.698c-3.076 0-5.756-.542-7.878-2.542-.435-.41-.723-1.013-.693-1.584.02-.363.11-.72.266-1.06.34-.753.98-1.336 1.853-1.707.324-.137.65-.244.982-.32.332-.076.664-.13 1.002-.13.336 0 .668.054 1.002.13.332.076.658.183.982.32.873.371 1.513.954 1.853 1.707.156.34.246.697.266 1.06.03.571-.258 1.174-.693 1.584-2.122 2-4.802 2.542-7.878 2.542-3.077 0-5.757-.542-7.879-2.542-.435-.41-.723-1.013-.693-1.584.02-.363.11-.72.266-1.06.34-.753.98-1.336 1.853-1.707.324-.137.65-.244.982-.32.332-.076.664-.13 1.002-.13.336 0 .668.054 1.002.13.332.076.658.183.982.32.873.371 1.513.954 1.853 1.707.156.34.246.697.266 1.06.03.571-.258 1.174-.693 1.584-2.122 2-4.802 2.542-7.878 2.542 0-.24-.02-.48-.04-.717C.796 13.527.407 11.266.36 8.95c-.01-.41-.04-.816-.04-1.219 0-.407.03-.81.04-1.214.047-2.31.436-4.577 1.32-6.533.42-.923 1.123-1.61 2.003-1.93.88-.32 1.873-.288 2.676.077.262.12.52.25.776.386-.043.324-.074.65-.074.976 0 .332.03.654.074.978.257.136.515.266.777.387.803.365 1.796.398 2.676-.078.88.32 1.583 1.007 2.003 1.93.883 1.956 1.272 4.223 1.32 6.533 0 .407.03.81.04 1.214-.046 2.317-.435 4.578-1.32 6.533-.42.923-1.123 1.61-2.003 1.93-.88.32-1.873.288-2.676-.077-.262-.12-.52-.25-.776-.386.043-.324.074-.65.074-.978 0-.332-.03-.654-.074-.978-.256-.136-.515-.266-.777-.387-.803-.365-1.796-.397-2.676.077-.88-.32-1.583-1.007-2.003-1.93-.883-1.956-1.272-4.223-1.32-6.533-.01.407-.04.81-.04 1.219 0 .403.03.809.04 1.214.047 2.316.435 4.583 1.32 6.538.42.927 1.127 1.614 2.01 1.935.88.32 1.87.29 2.67-.07.26-.12.52-.25.78-.38.04-.33.07-.65.07-.98 0-.33-.03-.65-.07-.98-.26-.14-.52-.27-.78-.39-.8-.36-1.79-.39-2.67.07-.88-.32-1.58-1.01-2.00-1.93-.88-1.96-1.27-4.22-1.32-6.54 0-.237.02-.477.04-.717 2.12 2 4.8 2.54 7.88 2.54z"></path></svg>
+              </div>
+              <span class="vf-badge" style="background:var(--vf-surface-2);color:var(--vf-muted);">Not connected</span>
+            </div>
+            <h3 class="integration-title">Slack</h3>
+            <p class="integration-desc">Receive notifications and collaborate with your team in Slack</p>
+            <div style="margin-top:var(--vf-space-4);display:flex;gap:var(--vf-space-3);">
+              <button class="vf-btn" disabled style="opacity:0.5;">Connect</button>
+              <button class="vf-btn vf-btn-ghost" disabled style="opacity:0.5;">Manage</button>
+            </div>
+          </article>
+          <!-- Email Integration Card -->
+          <article class="vf-card integration-card">
+            <div class="integration-header">
+              <div class="integration-icon" style="background:color-mix(in srgb, var(--vf-warning) 15%, transparent);color:var(--vf-warning);">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+              </div>
+              <span class="vf-badge" style="background:var(--vf-surface-2);color:var(--vf-muted);">Not connected</span>
+            </div>
+            <h3 class="integration-title">Email (SMTP)</h3>
+            <p class="integration-desc">Send automated emails for assessments, interviews, and updates</p>
+            <div style="margin-top:var(--vf-space-4);display:flex;gap:var(--vf-space-3);">
+              <button class="vf-btn" disabled style="opacity:0.5;">Configure</button>
+              <button class="vf-btn vf-btn-ghost" disabled style="opacity:0.5;">Test</button>
+            </div>
+          </article>
+          <!-- Calendar Integration Card -->
+          <article class="vf-card integration-card">
+            <div class="integration-header">
+              <div class="integration-icon" style="background:color-mix(in srgb, var(--vf-success) 15%, transparent);color:var(--vf-success);">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              </div>
+              <span class="vf-badge" style="background:var(--vf-surface-2);color:var(--vf-muted);">Not connected</span>
+            </div>
+            <h3 class="integration-title">Calendar (Google/Outlook)</h3>
+            <p class="integration-desc">Sync interview schedules and availability with calendar apps</p>
+            <div style="margin-top:var(--vf-space-4);display:flex;gap:var(--vf-space-3);">
+              <button class="vf-btn" disabled style="opacity:0.5;">Connect</button>
+              <button class="vf-btn vf-btn-ghost" disabled style="opacity:0.5;">Manage</button>
+            </div>
+          </article>
         </div>
       </section>
     </main>
@@ -830,10 +935,10 @@
         container.innerHTML = recent.map(c => `
           <div style="display:flex;align-items:center;justify-content:space-between;padding:var(--vf-space-3);border-bottom:1px solid var(--vf-border);">
             <div>
-              <div style="font-weight:500;">${c.name}</div>
-              <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">${c.email} • ${c.role_name || 'No role'}</div>
+              <div style="font-weight:500;">${escapeHtml(c.name)}</div>
+              <div style="font-size:var(--vf-text-sm);color:var(--vf-muted);">${escapeHtml(c.email)} • ${escapeHtml(c.role_name || 'No role')}</div>
             </div>
-            <span class="vf-badge" style="background:color-mix(in srgb, var(--vf-primary) 15%, transparent);color:var(--vf-primary);">${c.stage}</span>
+            <span class="vf-badge" style="background:color-mix(in srgb, var(--vf-primary) 15%, transparent);color:var(--vf-primary);">${escapeHtml(c.stage)}</span>
           </div>
         `).join('');
       }
@@ -866,10 +971,10 @@
           <tbody>
             ${state.candidates.map(c => `
               <tr>
-                <td>${c.name}</td>
-                <td>${c.email}</td>
-                <td>${c.role_name || '-'}</td>
-                <td><span class="vf-badge" style="background:color-mix(in srgb, var(--vf-primary) 15%, transparent);color:var(--vf-primary);">${c.stage}</span></td>
+                <td>${escapeHtml(c.name)}</td>
+                <td>${escapeHtml(c.email)}</td>
+                <td>${escapeHtml(c.role_name || '-')}</td>
+                <td><span class="vf-badge" style="background:color-mix(in srgb, var(--vf-primary) 15%, transparent);color:var(--vf-primary);">${escapeHtml(c.stage)}</span></td>
                 <td>
                   <button class="vf-btn vf-btn-ghost" style="padding:var(--vf-space-1) var(--vf-space-2);font-size:var(--vf-text-xs);" data-edit-candidate="${c.id}">Edit</button>
                   <button class="vf-btn vf-btn-ghost" style="padding:var(--vf-space-1) var(--vf-space-2);font-size:var(--vf-text-xs);color:var(--vf-danger);" data-delete-candidate="${c.id}">Delete</button>
@@ -885,6 +990,51 @@
       });
       container.querySelectorAll('[data-delete-candidate]').forEach(btn => {
         btn.addEventListener('click', () => deleteCandidate(btn.dataset.deleteCandidate));
+      });
+    }
+
+    async function renderRolesList() {
+      const container = document.getElementById('roles-list');
+      if (state.roles.length === 0) {
+        container.innerHTML = `
+          <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+          <h3 class="empty-state-title">No roles defined</h3>
+          <p class="empty-state-text">Create roles with required skills to enable assessments.</p>
+          <button class="vf-btn" id="btn-add-role-3">Add Role</button>
+        `;
+        container.querySelector('#btn-add-role-3').addEventListener('click', () => openRoleModal());
+        return;
+      }
+
+      container.innerHTML = `
+        <table class="vf-table">
+          <thead>
+            <tr>
+              <th>Role Name</th>
+              <th>Skills</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${state.roles.map(r => `
+              <tr>
+                <td>${escapeHtml(r.name)}</td>
+                <td>${(r.skills || []).map(s => `<span class="vf-badge vf-badge-muted" style="margin-right:var(--vf-space-1);margin-bottom:var(--vf-space-1);display:inline-block;">${escapeHtml(s)}</span>`).join('')}</td>
+                <td>
+                  <button class="vf-btn vf-btn-ghost" style="padding:var(--vf-space-1) var(--vf-space-2);font-size:var(--vf-text-xs);" data-edit-role="${r.id}">Edit</button>
+                  <button class="vf-btn vf-btn-ghost" style="padding:var(--vf-space-1) var(--vf-space-2);font-size:var(--vf-text-xs);color:var(--vf-danger);" data-delete-role="${r.id}">Delete</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+
+      container.querySelectorAll('[data-edit-role]').forEach(btn => {
+        btn.addEventListener('click', () => openRoleModal(btn.dataset.editRole));
+      });
+      container.querySelectorAll('[data-delete-role]').forEach(btn => {
+        btn.addEventListener('click', () => deleteRole(btn.dataset.deleteRole));
       });
     }
 
@@ -910,6 +1060,115 @@
         `).join('');
       } catch (e) {
         console.error('Failed to load funnel:', e);
+      }
+    }
+
+    async function updateSkillGaps() {
+      try {
+        const data = await apiGet('/analytics/skill-gaps');
+        const container = document.getElementById('skill-gaps-chart');
+        if (!data || data.length === 0) {
+          container.innerHTML = `
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"></path><path d="M12 6v6l4 2"></path></svg>
+            <h3 class="empty-state-title">No skill gap data</h3>
+            <p class="empty-state-text">Run assessments to see skill gaps by role.</p>
+          `;
+          return;
+        }
+        // Simple bar chart using CSS
+        const maxAvg = Math.max(...data.map(d => d.avg_pct || 0));
+        container.innerHTML = data.map(d => `
+          <div class="chart-bar-row">
+            <div class="chart-bar-label" style="width:160px;">${escapeHtml(d.skill)}</div>
+            <div class="chart-bar-track" style="flex:1;height:28px;">
+              <div class="chart-bar-fill" style="width:${d.avg_pct || 0}%;background:var(--vf-primary);" title="${d.avg_pct || 0}%"></div>
+            </div>
+            <div class="chart-bar-value" style="width:60px;text-align:right;font-variant-numeric:tabular-nums;">${d.avg_pct || 0}%</div>
+          </div>
+        `).join('');
+      } catch (e) {
+        console.error('Failed to load skill gaps:', e);
+      }
+    }
+
+    async function updateReadiness() {
+      try {
+        const data = await apiGet('/analytics/readiness');
+        const container = document.getElementById('readiness-chart');
+        if (!data || data.length === 0) {
+          container.innerHTML = `
+            <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"></path><path d="M12 6v6l4 2"></path></svg>
+            <h3 class="empty-state-title">No readiness data</h3>
+            <p class="empty-state-text">Complete assessments to see readiness distribution.</p>
+          `;
+          return;
+        }
+        // Donut chart using SVG
+        const bands = ['Foundation', 'Developing', 'Almost Ready', 'Job Ready'];
+        const colors = ['var(--vf-muted)', 'var(--vf-warning)', 'var(--vf-primary)', 'var(--vf-success)'];
+        const values = bands.map(b => data.find(d => d.band === b)?.count || 0);
+        const total = values.reduce((a, b) => a + b, 0);
+
+        let svg = '<svg class="chart-donut" viewBox="0 0 120 120" role="img" aria-label="Readiness distribution">
+          <circle cx="60" cy="60" r="50" fill="none" stroke="var(--vf-border)" stroke-width="20"></circle>';
+        let start = -90;
+        values.forEach((val, i) => {
+          if (val > 0 && total > 0) {
+            const angle = (val / total) * 360;
+            const rad = (start + angle / 2) * Math.PI / 180;
+            const x = 60 + 35 * Math.cos(rad);
+            const y = 60 + 35 * Math.sin(rad);
+            const largeArc = angle > 180 ? 1 : 0;
+            const x1 = 60 + 50 * Math.cos(start * Math.PI / 180);
+            const y1 = 60 + 50 * Math.sin(start * Math.PI / 180);
+            const x2 = 60 + 50 * Math.cos((start + angle) * Math.PI / 180);
+            const y2 = 60 + 50 * Math.sin((start + angle) * Math.PI / 180);
+            svg += `<path d="M${x1},${y1} A50,50 0 ${largeArc},1 ${x2},${y2}" fill="none" stroke="${colors[i]}" stroke-width="20" stroke-linecap="round"></path>`;
+            // Label
+            if (angle > 15) {
+              svg += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="10" fill="var(--vf-text)" font-weight="600">${((val/total)*100).toFixed(0)}%</text>`;
+            }
+            start += angle;
+          }
+        });
+        svg += '</svg>';
+
+        const legend = bands.map((b, i) => `
+          <div class="chart-legend-item">
+            <span class="chart-legend-color" style="background:${colors[i]}"></span>
+            <span>${b}</span>
+            <span style="margin-left:auto;font-variant-numeric:tabular-nums;">${values[i]}</span>
+          </div>
+        `).join('');
+
+        container.innerHTML = `${svg}<div class="chart-legend" style="display:flex;flex-direction:column;gap:var(--vf-space-2);margin-top:var(--vf-space-4);">${legend}</div>`;
+      } catch (e) {
+        console.error('Failed to load readiness:', e);
+      }
+    }
+
+    async function loadIntegrations() {
+      // Load webhook URL from localStorage or backend
+      const webhookUrl = localStorage.getItem('n8n_webhook_url') || '';
+      const input = document.getElementById('n8n-webhook');
+      if (input) input.value = webhookUrl;
+      updateIntegrationStatus();
+    }
+
+    function updateIntegrationStatus() {
+      const webhookUrl = document.getElementById('n8n-webhook')?.value || '';
+      const statusEl = document.getElementById('n8n-status');
+      const btnText = document.getElementById('n8n-connect-text');
+      if (statusEl && btnText) {
+        if (webhookUrl) {
+          statusEl.className = 'vf-badge vf-badge-success';
+          statusEl.textContent = 'Connected';
+          btnText.textContent = 'Manage';
+        } else {
+          statusEl.className = 'vf-badge vf-badge-muted';
+          statusEl.textContent = 'Not connected';
+          btnText.textContent = 'Connect';
+        }
       }
     }
 
