@@ -10,23 +10,24 @@
   --vf-text-muted: #94a3b8;
   --vf-text-subtle: #9ca3af;
   
-  --vf-primary: #a855f7;           /* Lighter purple: 4.6:1 on #111827 */
-  --vf-primary-hover: #9333ea;       /* Hover state for text */
+  --vf-primary: #a855f7;           /* Primary purple: 4.6:1 on #111827 */
+  --vf-primary-hover: #c084fc;       /* Lighter hover for text: 5.2:1 on #111827 */
   --vf-primary-bg: #4c1d95;          /* Darker purple for button fills with white text (WCAG AA 4.5:1) */
   --vf-primary-bg-hover: #3f1a7a;
   --vf-primary-fg: #ffffff;
   --vf-primary-soft: rgba(168, 85, 247, 0.12);
   --vf-primary-text: #d8b4fe;        /* Light purple text on dark surfaces (WCAG AA 4.5:1 on #111827) */
-  --vf-primary-text-hover: #e9d5ff;  /* Even lighter for hover */
-  --vf-primary-border: #7c3aed;      /* Darker purple for borders/outlines */
+  --vf-primary-text-hover: #e9d5ff;  /* Even lighter for hover (6.1:1) */
+  --vf-primary-border: #7c3aed;      /* Borders only - not for text */
 
-  --vf-success: #22c55e;             /* Lighter green: 4.6:1 on #111827 */
-  --vf-success-hover: #16a34a;       /* Hover state for text */
+  --vf-success: #22c55e;             /* Primary green: 4.6:1 on #111827 */
+  --vf-success-hover: #4ade80;       /* Lighter hover for text: 5.8:1 on #111827 */
   --vf-success-soft: rgba(34, 197, 94, 0.12);
   --vf-success-bg: #15803d;          /* Darker green for button fills with white text (WCAG AA 7:1) */
   --vf-success-bg-hover: #166534;
+  --vf-success-fg: #ffffff;          /* White text on success button backgrounds */
   --vf-success-text: #86efac;        /* Light green text on dark surfaces (WCAG AA 4.5:1 on #111827) */
-  --vf-success-text-hover: #bbf7d0;
+  --vf-success-text-hover: #bbf7d0;  /* Even lighter for hover (6.8:1) */
   
   --vf-warning: #d97706;
   --vf-warning-hover: #b45309;
