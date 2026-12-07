@@ -32,6 +32,14 @@ from backend.app.schemas import (
     JobDelivery,
     EventLogEntry,
     MentorFlag,
+    CandidateCreate, CandidateRead, CandidateUpdate,
+    RoleCreate, RoleRead, RoleUpdate,
+    SkillCreate, SkillRead, SkillUpdate,
+    InstitutionCreate, InstitutionRead,
+    BatchCreate, BatchRead,
+    RoleSkillCreate, RoleSkillRead,
+    FunnelMetrics, SkillGap, ReadinessCohort,
+    LearningEffectiveness, JobEngagement, ScoreTrend,
 )
 
 
@@ -852,668 +860,668 @@ class JourneyService:
               owner=owner,
           )
 
-      # --- Candidates CRUD ---
-
-      def create_candidate(self, data: CandidateCreate) -> CandidateRead:
-          """Create a new candidate."""
-          from db.schema_v1 import candidate
-
-          cand_id = uuid4()
-          now = datetime.utcnow()
-          self.db.execute(
-              candidate.insert().values(
-                  id=cand_id,
-                  batch_id=data.batch_id,
-                  name=data.name,
-                  email=data.email,
-                  phone=data.phone,
-                  education=data.education,
-                  location=data.location,
-                  created_at=now,
-              )
-          )
-          return self.get_candidate(cand_id)
-
-      def get_candidate(self, candidate_id: UUID) -> CandidateRead:
-          """Get candidate by ID."""
-          from db.schema_v1 import candidate, batch
-
-          row = self.db.execute(
-              select(
-                  candidate.c.id,
-                  candidate.c.batch_id,
-                  candidate.c.name,
-                  candidate.c.email,
-                  candidate.c.phone,
-                  candidate.c.education,
-                  candidate.c.location,
-                  candidate.c.consent_at,
-                  candidate.c.created_at,
-                  batch.c.name.label("batch_name"),
-              )
-              .select_from(candidate)
-              .outerjoin(batch, candidate.c.batch_id == batch.c.id)
-              .where(candidate.c.id == candidate_id)
-          ).first()
-
-          if not row:
-              raise ValueError(f"Candidate {candidate_id} not found")
-
-          return CandidateRead(
-              id=row.id,
-              batch_id=row.batch_id,
-              batch_name=row.batch_name,
-              name=row.name,
-              email=row.email,
-              phone=row.phone,
-              education=row.education,
-              location=row.location,
-              consent_at=row.consent_at,
-              created_at=row.created_at,
-          )
-
-      def list_candidates(self, batch_id: Optional[UUID] = None, limit: int = 50, offset: int = 0) -> list[CandidateRead]:
-          """List candidates with optional batch filter."""
-          from db.schema_v1 import candidate, batch
-
-          stmt = select(
-              candidate.c.id,
-              candidate.c.batch_id,
-              candidate.c.name,
-              candidate.c.email,
-              candidate.c.phone,
-              candidate.c.education,
-              candidate.c.location,
-              candidate.c.consent_at,
-              candidate.c.created_at,
-              batch.c.name.label("batch_name"),
-          ).select_from(candidate).outerjoin(batch, candidate.c.batch_id == batch.c.id)
-
-          if batch_id:
-              stmt = stmt.where(candidate.c.batch_id == batch_id)
-
-          stmt = stmt.order_by(candidate.c.created_at.desc()).limit(limit).offset(offset)
-
-          rows = self.db.execute(stmt).all()
-
-          return [
-              CandidateRead(
-                  id=r.id,
-                  batch_id=r.batch_id,
-                  batch_name=r.batch_name,
-                  name=r.name,
-                  email=r.email,
-                  phone=r.phone,
-                  education=r.education,
-                  location=r.location,
-                  consent_at=r.consent_at,
-                  created_at=r.created_at,
-              )
-              for r in rows
-          ]
-
-      def update_candidate(self, candidate_id: UUID, data: CandidateUpdate) -> CandidateRead:
-          """Update candidate details."""
-          from db.schema_v1 import candidate
-
-          update_data = data.model_dump(exclude_unset=True)
-          if update_data:
-              self.db.execute(
-                  candidate.update()
-                  .where(candidate.c.id == candidate_id)
-                  .values(**update_data)
-              )
-          return self.get_candidate(candidate_id)
-
-      def delete_candidate(self, candidate_id: UUID):
-          """Delete a candidate."""
-          from db.schema_v1 import candidate
-
-          result = self.db.execute(
-              candidate.delete().where(candidate.c.id == candidate_id)
-          )
-          if result.rowcount == 0:
-              raise ValueError(f"Candidate {candidate_id} not found")
-
-      # --- Roles CRUD ---
-
-      def create_role(self, data: RoleCreate) -> RoleRead:
-          """Create a new role."""
-          from db.schema_v1 import role
-
-          role_id = uuid4()
-          now = datetime.utcnow()
-          self.db.execute(
-              role.insert().values(
-                  id=role_id,
-                  name=data.name,
-                  family=data.family,
-                  active=data.active,
-                  created_at=now,
-              )
-          )
-          return self.get_role(role_id)
-
-      def get_role(self, role_id: UUID) -> RoleRead:
-          """Get role by ID."""
-          from db.schema_v1 import role
-
-          row = self.db.execute(select(role).where(role.c.id == role_id)).first()
-          if not row:
-              raise ValueError(f"Role {role_id} not found")
-
-          return RoleRead(
-              id=row.id,
-              name=row.name,
-              family=row.family,
-              active=row.active,
-              created_at=row.created_at,
-          )
-
-      def list_roles(self, active_only: bool = True, limit: int = 50, offset: int = 0) -> list[RoleRead]:
-          """List roles."""
-          from db.schema_v1 import role
-
-          stmt = select(role)
-          if active_only:
-              stmt = stmt.where(role.c.active == True)
-          stmt = stmt.order_by(role.c.name).limit(limit).offset(offset)
-
-          rows = self.db.execute(stmt).all()
-
-          return [
-              RoleRead(
-                  id=r.id,
-                  name=r.name,
-                  family=r.family,
-                  active=r.active,
-                  created_at=r.created_at,
-              )
-              for r in rows
-          ]
-
-      def update_role(self, role_id: UUID, data: RoleUpdate) -> RoleRead:
-          """Update role details."""
-          from db.schema_v1 import role
-
-          update_data = data.model_dump(exclude_unset=True)
-          if update_data:
-              self.db.execute(
-                  role.update()
-                  .where(role.c.id == role_id)
-                  .values(**update_data)
-              )
-          return self.get_role(role_id)
-
-      # --- Skills CRUD ---
-
-      def create_skill(self, data: SkillCreate) -> SkillRead:
-          """Create a new skill."""
-          from db.schema_v1 import skill
-
-          skill_id = uuid4()
-          now = datetime.utcnow()
-          self.db.execute(
-              skill.insert().values(
-                  id=skill_id,
-                  name=data.name,
-                  category=data.category,
-                  created_at=now,
-              )
-          )
-          return self.get_skill(skill_id)
-
-      def get_skill(self, skill_id: UUID) -> SkillRead:
-          """Get skill by ID."""
-          from db.schema_v1 import skill
-
-          row = self.db.execute(select(skill).where(skill.c.id == skill_id)).first()
-          if not row:
-              raise ValueError(f"Skill {skill_id} not found")
-
-          return SkillRead(
-              id=row.id,
-              name=row.name,
-              category=row.category,
-              created_at=row.created_at,
-          )
-
-      def list_skills(self, category: Optional[str] = None, limit: int = 50, offset: int = 0) -> list[SkillRead]:
-          """List skills with optional category filter."""
-          from db.schema_v1 import skill
-
-          stmt = select(skill)
-          if category:
-              stmt = stmt.where(skill.c.category == category)
-          stmt = stmt.order_by(skill.c.name).limit(limit).offset(offset)
-
-          rows = self.db.execute(stmt).all()
-
-          return [
-              SkillRead(
-                  id=r.id,
-                  name=r.name,
-                  category=r.category,
-                  created_at=r.created_at,
-              )
-              for r in rows
-          ]
-
-      def update_skill(self, skill_id: UUID, data: SkillUpdate) -> SkillRead:
-          """Update skill details."""
-          from db.schema_v1 import skill
-
-          update_data = data.model_dump(exclude_unset=True)
-          if update_data:
-              self.db.execute(
-                  skill.update()
-                  .where(skill.c.id == skill_id)
-                  .values(**update_data)
-              )
-          return self.get_skill(skill_id)
-
-      # --- Institutions CRUD ---
-
-      def create_institution(self, data: InstitutionCreate) -> InstitutionRead:
-          """Create a new institution."""
-          from db.schema_v1 import institution
-
-          inst_id = uuid4()
-          now = datetime.utcnow()
-          self.db.execute(
-              institution.insert().values(
-                  id=inst_id,
-                  name=data.name,
-                  created_at=now,
-              )
-          )
-          return self.get_institution(inst_id)
-
-      def get_institution(self, institution_id: UUID) -> InstitutionRead:
-          """Get institution by ID."""
-          from db.schema_v1 import institution
-
-          row = self.db.execute(select(institution).where(institution.c.id == institution_id)).first()
-          if not row:
-              raise ValueError(f"Institution {institution_id} not found")
-
-          return InstitutionRead(
-              id=row.id,
-              name=row.name,
-              created_at=row.created_at,
-          )
-
-      def list_institutions(self, limit: int = 50, offset: int = 0) -> list[InstitutionRead]:
-          """List institutions."""
-          from db.schema_v1 import institution
-
-          stmt = select(institution).order_by(institution.c.name).limit(limit).offset(offset)
-          rows = self.db.execute(stmt).all()
-
-          return [
-              InstitutionRead(
-                  id=r.id,
-                  name=r.name,
-                  created_at=r.created_at,
-              )
-              for r in rows
-          ]
-
-      # --- Batches CRUD ---
-
-      def create_batch(self, data: BatchCreate) -> BatchRead:
-          """Create a new batch."""
-          from db.schema_v1 import batch, institution
-
-          # Verify institution exists
-          inst = self.db.execute(select(institution).where(institution.c.id == data.institution_id)).first()
-          if not inst:
-              raise ValueError(f"Institution {data.institution_id} not found")
-
-          batch_id = uuid4()
-          now = datetime.utcnow()
-          self.db.execute(
-              batch.insert().values(
-                  id=batch_id,
-                  institution_id=data.institution_id,
-                  name=data.name,
-                  branch=data.branch,
-                  graduation_year=data.graduation_year,
-                  created_at=now,
-              )
-          )
-          return self.get_batch(batch_id)
-
-      def get_batch(self, batch_id: UUID) -> BatchRead:
-          """Get batch by ID."""
-          from db.schema_v1 import batch, institution
-
-          row = self.db.execute(
-              select(
-                  batch.c.id,
-                  batch.c.institution_id,
-                  batch.c.name,
-                  batch.c.branch,
-                  batch.c.graduation_year,
-                  batch.c.created_at,
-                  institution.c.name.label("institution_name"),
-              )
-              .select_from(batch)
-              .outerjoin(institution, batch.c.institution_id == institution.c.id)
-              .where(batch.c.id == batch_id)
-          ).first()
-
-          if not row:
-              raise ValueError(f"Batch {batch_id} not found")
-
-          return BatchRead(
-              id=row.id,
-              institution_id=row.institution_id,
-              institution_name=row.institution_name,
-              name=row.name,
-              branch=row.branch,
-              graduation_year=row.graduation_year,
-              created_at=row.created_at,
-          )
-
-      def list_batches(self, institution_id: Optional[UUID] = None, limit: int = 50, offset: int = 0) -> list[BatchRead]:
-          """List batches with optional institution filter."""
-          from db.schema_v1 import batch, institution
-
-          stmt = select(
-              batch.c.id,
-              batch.c.institution_id,
-              batch.c.name,
-              batch.c.branch,
-              batch.c.graduation_year,
-              batch.c.created_at,
-              institution.c.name.label("institution_name"),
-          ).select_from(batch).outerjoin(institution, batch.c.institution_id == institution.c.id)
-
-          if institution_id:
-              stmt = stmt.where(batch.c.institution_id == institution_id)
-
-          stmt = stmt.order_by(batch.c.created_at.desc()).limit(limit).offset(offset)
-          rows = self.db.execute(stmt).all()
-
-          return [
-              BatchRead(
-                  id=r.id,
-                  institution_id=r.institution_id,
-                  institution_name=r.institution_name,
-                  name=r.name,
-                  branch=r.branch,
-                  graduation_year=r.graduation_year,
-                  created_at=r.created_at,
-              )
-              for r in rows
-          ]
-
-      # --- Role Skills CRUD ---
-
-      def add_role_skill(self, role_id: UUID, data: RoleSkillCreate) -> RoleSkillRead:
-          """Add a skill to a role."""
-          from db.schema_v1 import role_skill, role, skill
-
-          # Verify role exists
-          r = self.db.execute(select(role).where(role.c.id == role_id)).first()
-          if not r:
-              raise ValueError(f"Role {role_id} not found")
-
-          # Verify skill exists
-          s = self.db.execute(select(skill).where(skill.c.id == data.skill_id)).first()
-          if not s:
-              raise ValueError(f"Skill {data.skill_id} not found")
-
-          rs_id = uuid4()
-          now = datetime.utcnow()
-          self.db.execute(
-              role_skill.insert().values(
-                  id=rs_id,
-                  role_id=role_id,
-                  skill_id=data.skill_id,
-                  weight=data.weight,
-                  created_at=now,
-              )
-          )
-
-          return RoleSkillRead(
-              id=rs_id,
-              role_id=role_id,
-              skill_id=data.skill_id,
-              skill_name=s.name,
-              weight=data.weight,
-              created_at=now,
-          )
-
-      def list_role_skills(self, role_id: UUID) -> list[RoleSkillRead]:
-          """List skills for a role."""
-          from db.schema_v1 import role_skill, skill
-
-          rows = self.db.execute(
-              select(
-                  role_skill.c.id,
-                  role_skill.c.role_id,
-                  role_skill.c.skill_id,
-                  role_skill.c.weight,
-                  role_skill.c.created_at,
-                  skill.c.name.label("skill_name"),
-              )
-              .select_from(role_skill)
-              .join(skill, role_skill.c.skill_id == skill.c.id)
-              .where(role_skill.c.role_id == role_id)
-              .order_by(role_skill.c.created_at)
-          ).all()
-
-          return [
-              RoleSkillRead(
-                  id=r.id,
-                  role_id=r.role_id,
-                  skill_id=r.skill_id,
-                  skill_name=r.skill_name,
-                  weight=r.weight,
-                  created_at=r.created_at,
-              )
-              for r in rows
-          ]
-
-      # --- Analytics Endpoints ---
-
-      def get_funnel_metrics(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[FunnelMetrics]:
-          """Get funnel analytics from materialized view."""
-          from db.schema_v1 import mv_funnel_metrics
-
-          stmt = select(mv_funnel_metrics)
-          if institution_id:
-              stmt = stmt.where(mv_funnel_metrics.c.institution_id == institution_id)
-          if batch_id:
-              stmt = stmt.where(mv_funnel_metrics.c.batch_id == batch_id)
-          if role_id:
-              stmt = stmt.where(mv_funnel_metrics.c.role_id == role_id)
-
-          rows = self.db.execute(stmt).all()
-
-          return [
-              FunnelMetrics(
-                  institution_id=r.institution_id,
-                  institution_name=r.institution_name,
-                  batch_id=r.batch_id,
-                  batch_name=r.batch_name,
-                  role_id=r.role_id,
-                  role_name=r.role_name,
-                  total_candidates=r.total_candidates,
-                  registered=r.registered,
-                  psychometric_done=r.psychometric_done,
-                  role_selected=r.role_selected,
-                  jd_assessment=r.jd_assessment,
-                  learning_a=r.learning_a,
-                  interview_ready=r.interview_ready,
-                  ai_interview=r.ai_interview,
-                  learning_b=r.learning_b,
-                  role_fit=r.role_fit,
-                  job_matching=r.job_matching,
-                  mentor_flag=r.mentor_flag,
-              )
-              for r in rows
-          ]
-
-      def get_skill_gaps(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None, limit: int = 20) -> list[SkillGap]:
-          """Get top skill gaps from materialized view."""
-          from db.schema_v1 import mv_skill_gaps
-
-          stmt = select(mv_skill_gaps).limit(limit)
-          if institution_id:
-              stmt = stmt.where(mv_skill_gaps.c.institution_id == institution_id)
-          if batch_id:
-              stmt = stmt.where(mv_skill_gaps.c.batch_id == batch_id)
-          if role_id:
-              stmt = stmt.where(mv_skill_gaps.c.role_id == role_id)
-
-          rows = self.db.execute(stmt).all()
-
-          return [
-              SkillGap(
-                  institution_id=r.institution_id,
-                  institution_name=r.institution_name,
-                  batch_id=r.batch_id,
-                  batch_name=r.batch_name,
-                  role_id=r.role_id,
-                  role_name=r.role_name,
-                  skill_id=r.skill_id,
-                  skill_name=r.skill_name,
-                  required_level=r.required_level,
-                  avg_proficiency=float(r.avg_proficiency),
-                  gap=float(r.gap),
-                  candidates_affected=r.candidates_affected,
-              )
-              for r in rows
-          ]
-
-      def get_readiness_cohorts(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[ReadinessCohort]:
-          """Get readiness cohort distribution from materialized view."""
-          from db.schema_v1 import mv_readiness_cohorts
-
-          stmt = select(mv_readiness_cohorts)
-          if institution_id:
-              stmt = stmt.where(mv_readiness_cohorts.c.institution_id == institution_id)
-          if batch_id:
-              stmt = stmt.where(mv_readiness_cohorts.c.batch_id == batch_id)
-          if role_id:
-              stmt = stmt.where(mv_readiness_cohorts.c.role_id == role_id)
-
-          rows = self.db.execute(stmt).all()
-
-          return [
-              ReadinessCohort(
-                  institution_id=r.institution_id,
-                  institution_name=r.institution_name,
-                  batch_id=r.batch_id,
-                  batch_name=r.batch_name,
-                  role_id=r.role_id,
-                  role_name=r.role_name,
-                  band=ReadinessBand(r.band),
-                  count=r.count,
-                  avg_ri=float(r.avg_ri),
-              )
-              for r in rows
-          ]
-
-      def get_learning_effectiveness(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[LearningEffectiveness]:
-          """Get learning effectiveness metrics from materialized view."""
-          from db.schema_v1 import mv_learning_effectiveness
-
-          stmt = select(mv_learning_effectiveness)
-          if institution_id:
-              stmt = stmt.where(mv_learning_effectiveness.c.institution_id == institution_id)
-          if batch_id:
-              stmt = stmt.where(mv_learning_effectiveness.c.batch_id == batch_id)
-          if role_id:
-              stmt = stmt.where(mv_learning_effectiveness.c.role_id == role_id)
-
-          rows = self.db.execute(stmt).all()
-
-          return [
-              LearningEffectiveness(
-                  institution_id=r.institution_id,
-                  institution_name=r.institution_name,
-                  batch_id=r.batch_id,
-                  batch_name=r.batch_name,
-                  role_id=r.role_id,
-                  role_name=r.role_name,
-                  track=r.track,
-                  plans_completed=r.plans_completed,
-                  avg_hours=float(r.avg_hours),
-                  avg_ri_gain=float(r.avg_ri_gain),
-                  completion_rate=float(r.completion_rate),
-              )
-              for r in rows
-          ]
-
-      def get_job_engagement(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[JobEngagement]:
-          """Get job engagement metrics from materialized view."""
-          from db.schema_v1 import mv_job_engagement
-
-          stmt = select(mv_job_engagement)
-          if institution_id:
-              stmt = stmt.where(mv_job_engagement.c.institution_id == institution_id)
-          if batch_id:
-              stmt = stmt.where(mv_job_engagement.c.batch_id == batch_id)
-          if role_id:
-              stmt = stmt.where(mv_job_engagement.c.role_id == role_id)
-
-          rows = self.db.execute(stmt).all()
-
-          return [
-              JobEngagement(
-                  institution_id=r.institution_id,
-                  institution_name=r.institution_name,
-                  batch_id=r.batch_id,
-                  batch_name=r.batch_name,
-                  role_id=r.role_id,
-                  role_name=r.role_name,
-                  matches_delivered=r.matches_delivered,
-                  opened=r.opened,
-                  clicked=r.clicked,
-                  applied=r.applied,
-                  open_rate=float(r.open_rate) if r.open_rate else 0.0,
-                  click_rate=float(r.click_rate) if r.click_rate else 0.0,
-                  apply_rate=float(r.apply_rate) if r.apply_rate else 0.0,
-              )
-              for r in rows
-          ]
-
-      def get_score_trends(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[ScoreTrend]:
-          """Get score trend analytics from materialized view."""
-          from db.schema_v1 import mv_score_trends
-
-          stmt = select(mv_score_trends)
-          if institution_id:
-              stmt = stmt.where(mv_score_trends.c.institution_id == institution_id)
-          if batch_id:
-              stmt = stmt.where(mv_score_trends.c.batch_id == batch_id)
-          if role_id:
-              stmt = stmt.where(mv_score_trends.c.role_id == role_id)
-
-          rows = self.db.execute(stmt).all()
-
-          return [
-              ScoreTrend(
-                  institution_id=r.institution_id,
-                  institution_name=r.institution_name,
-                  batch_id=r.batch_id,
-                  batch_name=r.batch_name,
-                  role_id=r.role_id,
-                  role_name=r.role_name,
-                  period=r.period,
-                  avg_psychometric=float(r.avg_psychometric) if r.avg_psychometric else 0.0,
-                  avg_jd=float(r.avg_jd) if r.avg_jd else 0.0,
-                  avg_interview=float(r.avg_interview) if r.avg_interview else 0.0,
-                  avg_readiness=float(r.avg_readiness) if r.avg_readiness else 0.0,
-              )
-              for r in rows
-          ]
-
-      # --- Helpers ---
+    # --- Candidates CRUD ---
+
+    def create_candidate(self, data: CandidateCreate) -> CandidateRead:
+        """Create a new candidate."""
+        from db.schema_v1 import candidate
+
+        cand_id = uuid4()
+        now = datetime.utcnow()
+        self.db.execute(
+            candidate.insert().values(
+                id=cand_id,
+                batch_id=data.batch_id,
+                name=data.name,
+                email=data.email,
+                phone=data.phone,
+                education=data.education,
+                location=data.location,
+                created_at=now,
+            )
+        )
+        return self.get_candidate(cand_id)
+
+    def get_candidate(self, candidate_id: UUID) -> CandidateRead:
+        """Get candidate by ID."""
+        from db.schema_v1 import candidate, batch
+
+        row = self.db.execute(
+            select(
+                candidate.c.id,
+                candidate.c.batch_id,
+                candidate.c.name,
+                candidate.c.email,
+                candidate.c.phone,
+                candidate.c.education,
+                candidate.c.location,
+                candidate.c.consent_at,
+                candidate.c.created_at,
+                batch.c.name.label("batch_name"),
+            )
+            .select_from(candidate)
+            .outerjoin(batch, candidate.c.batch_id == batch.c.id)
+            .where(candidate.c.id == candidate_id)
+        ).first()
+
+        if not row:
+            raise ValueError(f"Candidate {candidate_id} not found")
+
+        return CandidateRead(
+            id=row.id,
+            batch_id=row.batch_id,
+            batch_name=row.batch_name,
+            name=row.name,
+            email=row.email,
+            phone=row.phone,
+            education=row.education,
+            location=row.location,
+            consent_at=row.consent_at,
+            created_at=row.created_at,
+        )
+
+    def list_candidates(self, batch_id: Optional[UUID] = None, limit: int = 50, offset: int = 0) -> list[CandidateRead]:
+        """List candidates with optional batch filter."""
+        from db.schema_v1 import candidate, batch
+
+        stmt = select(
+            candidate.c.id,
+            candidate.c.batch_id,
+            candidate.c.name,
+            candidate.c.email,
+            candidate.c.phone,
+            candidate.c.education,
+            candidate.c.location,
+            candidate.c.consent_at,
+            candidate.c.created_at,
+            batch.c.name.label("batch_name"),
+        ).select_from(candidate).outerjoin(batch, candidate.c.batch_id == batch.c.id)
+
+        if batch_id:
+            stmt = stmt.where(candidate.c.batch_id == batch_id)
+
+        stmt = stmt.order_by(candidate.c.created_at.desc()).limit(limit).offset(offset)
+
+        rows = self.db.execute(stmt).all()
+
+        return [
+            CandidateRead(
+                id=r.id,
+                batch_id=r.batch_id,
+                batch_name=r.batch_name,
+                name=r.name,
+                email=r.email,
+                phone=r.phone,
+                education=r.education,
+                location=r.location,
+                consent_at=r.consent_at,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+
+    def update_candidate(self, candidate_id: UUID, data: CandidateUpdate) -> CandidateRead:
+        """Update candidate details."""
+        from db.schema_v1 import candidate
+
+        update_data = data.model_dump(exclude_unset=True)
+        if update_data:
+            self.db.execute(
+                candidate.update()
+                .where(candidate.c.id == candidate_id)
+                .values(**update_data)
+            )
+        return self.get_candidate(candidate_id)
+
+    def delete_candidate(self, candidate_id: UUID):
+        """Delete a candidate."""
+        from db.schema_v1 import candidate
+
+        result = self.db.execute(
+            candidate.delete().where(candidate.c.id == candidate_id)
+        )
+        if result.rowcount == 0:
+            raise ValueError(f"Candidate {candidate_id} not found")
+
+    # --- Roles CRUD ---
+
+    def create_role(self, data: RoleCreate) -> RoleRead:
+        """Create a new role."""
+        from db.schema_v1 import role
+
+        role_id = uuid4()
+        now = datetime.utcnow()
+        self.db.execute(
+            role.insert().values(
+                id=role_id,
+                name=data.name,
+                family=data.family,
+                active=data.active,
+                created_at=now,
+            )
+        )
+        return self.get_role(role_id)
+
+    def get_role(self, role_id: UUID) -> RoleRead:
+        """Get role by ID."""
+        from db.schema_v1 import role
+
+        row = self.db.execute(select(role).where(role.c.id == role_id)).first()
+        if not row:
+            raise ValueError(f"Role {role_id} not found")
+
+        return RoleRead(
+            id=row.id,
+            name=row.name,
+            family=row.family,
+            active=row.active,
+            created_at=row.created_at,
+        )
+
+    def list_roles(self, active_only: bool = True, limit: int = 50, offset: int = 0) -> list[RoleRead]:
+        """List roles."""
+        from db.schema_v1 import role
+
+        stmt = select(role)
+        if active_only:
+            stmt = stmt.where(role.c.active == True)
+        stmt = stmt.order_by(role.c.name).limit(limit).offset(offset)
+
+        rows = self.db.execute(stmt).all()
+
+        return [
+            RoleRead(
+                id=r.id,
+                name=r.name,
+                family=r.family,
+                active=r.active,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+
+    def update_role(self, role_id: UUID, data: RoleUpdate) -> RoleRead:
+        """Update role details."""
+        from db.schema_v1 import role
+
+        update_data = data.model_dump(exclude_unset=True)
+        if update_data:
+            self.db.execute(
+                role.update()
+                .where(role.c.id == role_id)
+                .values(**update_data)
+            )
+        return self.get_role(role_id)
+
+    # --- Skills CRUD ---
+
+    def create_skill(self, data: SkillCreate) -> SkillRead:
+        """Create a new skill."""
+        from db.schema_v1 import skill
+
+        skill_id = uuid4()
+        now = datetime.utcnow()
+        self.db.execute(
+            skill.insert().values(
+                id=skill_id,
+                name=data.name,
+                category=data.category,
+                created_at=now,
+            )
+        )
+        return self.get_skill(skill_id)
+
+    def get_skill(self, skill_id: UUID) -> SkillRead:
+        """Get skill by ID."""
+        from db.schema_v1 import skill
+
+        row = self.db.execute(select(skill).where(skill.c.id == skill_id)).first()
+        if not row:
+            raise ValueError(f"Skill {skill_id} not found")
+
+        return SkillRead(
+            id=row.id,
+            name=row.name,
+            category=row.category,
+            created_at=row.created_at,
+        )
+
+    def list_skills(self, category: Optional[str] = None, limit: int = 50, offset: int = 0) -> list[SkillRead]:
+        """List skills with optional category filter."""
+        from db.schema_v1 import skill
+
+        stmt = select(skill)
+        if category:
+            stmt = stmt.where(skill.c.category == category)
+        stmt = stmt.order_by(skill.c.name).limit(limit).offset(offset)
+
+        rows = self.db.execute(stmt).all()
+
+        return [
+            SkillRead(
+                id=r.id,
+                name=r.name,
+                category=r.category,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+
+    def update_skill(self, skill_id: UUID, data: SkillUpdate) -> SkillRead:
+        """Update skill details."""
+        from db.schema_v1 import skill
+
+        update_data = data.model_dump(exclude_unset=True)
+        if update_data:
+            self.db.execute(
+                skill.update()
+                .where(skill.c.id == skill_id)
+                .values(**update_data)
+            )
+        return self.get_skill(skill_id)
+
+    # --- Institutions CRUD ---
+
+    def create_institution(self, data: InstitutionCreate) -> InstitutionRead:
+        """Create a new institution."""
+        from db.schema_v1 import institution
+
+        inst_id = uuid4()
+        now = datetime.utcnow()
+        self.db.execute(
+            institution.insert().values(
+                id=inst_id,
+                name=data.name,
+                created_at=now,
+            )
+        )
+        return self.get_institution(inst_id)
+
+    def get_institution(self, institution_id: UUID) -> InstitutionRead:
+        """Get institution by ID."""
+        from db.schema_v1 import institution
+
+        row = self.db.execute(select(institution).where(institution.c.id == institution_id)).first()
+        if not row:
+            raise ValueError(f"Institution {institution_id} not found")
+
+        return InstitutionRead(
+            id=row.id,
+            name=row.name,
+            created_at=row.created_at,
+        )
+
+    def list_institutions(self, limit: int = 50, offset: int = 0) -> list[InstitutionRead]:
+        """List institutions."""
+        from db.schema_v1 import institution
+
+        stmt = select(institution).order_by(institution.c.name).limit(limit).offset(offset)
+        rows = self.db.execute(stmt).all()
+
+        return [
+            InstitutionRead(
+                id=r.id,
+                name=r.name,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+
+    # --- Batches CRUD ---
+
+    def create_batch(self, data: BatchCreate) -> BatchRead:
+        """Create a new batch."""
+        from db.schema_v1 import batch, institution
+
+        # Verify institution exists
+        inst = self.db.execute(select(institution).where(institution.c.id == data.institution_id)).first()
+        if not inst:
+            raise ValueError(f"Institution {data.institution_id} not found")
+
+        batch_id = uuid4()
+        now = datetime.utcnow()
+        self.db.execute(
+            batch.insert().values(
+                id=batch_id,
+                institution_id=data.institution_id,
+                name=data.name,
+                branch=data.branch,
+                graduation_year=data.graduation_year,
+                created_at=now,
+            )
+        )
+        return self.get_batch(batch_id)
+
+    def get_batch(self, batch_id: UUID) -> BatchRead:
+        """Get batch by ID."""
+        from db.schema_v1 import batch, institution
+
+        row = self.db.execute(
+            select(
+                batch.c.id,
+                batch.c.institution_id,
+                batch.c.name,
+                batch.c.branch,
+                batch.c.graduation_year,
+                batch.c.created_at,
+                institution.c.name.label("institution_name"),
+            )
+            .select_from(batch)
+            .outerjoin(institution, batch.c.institution_id == institution.c.id)
+            .where(batch.c.id == batch_id)
+        ).first()
+
+        if not row:
+            raise ValueError(f"Batch {batch_id} not found")
+
+        return BatchRead(
+            id=row.id,
+            institution_id=row.institution_id,
+            institution_name=row.institution_name,
+            name=row.name,
+            branch=row.branch,
+            graduation_year=row.graduation_year,
+            created_at=row.created_at,
+        )
+
+    def list_batches(self, institution_id: Optional[UUID] = None, limit: int = 50, offset: int = 0) -> list[BatchRead]:
+        """List batches with optional institution filter."""
+        from db.schema_v1 import batch, institution
+
+        stmt = select(
+            batch.c.id,
+            batch.c.institution_id,
+            batch.c.name,
+            batch.c.branch,
+            batch.c.graduation_year,
+            batch.c.created_at,
+            institution.c.name.label("institution_name"),
+        ).select_from(batch).outerjoin(institution, batch.c.institution_id == institution.c.id)
+
+        if institution_id:
+            stmt = stmt.where(batch.c.institution_id == institution_id)
+
+        stmt = stmt.order_by(batch.c.created_at.desc()).limit(limit).offset(offset)
+        rows = self.db.execute(stmt).all()
+
+        return [
+            BatchRead(
+                id=r.id,
+                institution_id=r.institution_id,
+                institution_name=r.institution_name,
+                name=r.name,
+                branch=r.branch,
+                graduation_year=r.graduation_year,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+
+    # --- Role Skills CRUD ---
+
+    def add_role_skill(self, role_id: UUID, data: RoleSkillCreate) -> RoleSkillRead:
+        """Add a skill to a role."""
+        from db.schema_v1 import role_skill, role, skill
+
+        # Verify role exists
+        r = self.db.execute(select(role).where(role.c.id == role_id)).first()
+        if not r:
+            raise ValueError(f"Role {role_id} not found")
+
+        # Verify skill exists
+        s = self.db.execute(select(skill).where(skill.c.id == data.skill_id)).first()
+        if not s:
+            raise ValueError(f"Skill {data.skill_id} not found")
+
+        rs_id = uuid4()
+        now = datetime.utcnow()
+        self.db.execute(
+            role_skill.insert().values(
+                id=rs_id,
+                role_id=role_id,
+                skill_id=data.skill_id,
+                weight=data.weight,
+                created_at=now,
+            )
+        )
+
+        return RoleSkillRead(
+            id=rs_id,
+            role_id=role_id,
+            skill_id=data.skill_id,
+            skill_name=s.name,
+            weight=data.weight,
+            created_at=now,
+        )
+
+    def list_role_skills(self, role_id: UUID) -> list[RoleSkillRead]:
+        """List skills for a role."""
+        from db.schema_v1 import role_skill, skill
+
+        rows = self.db.execute(
+            select(
+                role_skill.c.id,
+                role_skill.c.role_id,
+                role_skill.c.skill_id,
+                role_skill.c.weight,
+                role_skill.c.created_at,
+                skill.c.name.label("skill_name"),
+            )
+            .select_from(role_skill)
+            .join(skill, role_skill.c.skill_id == skill.c.id)
+            .where(role_skill.c.role_id == role_id)
+            .order_by(role_skill.c.created_at)
+        ).all()
+
+        return [
+            RoleSkillRead(
+                id=r.id,
+                role_id=r.role_id,
+                skill_id=r.skill_id,
+                skill_name=r.skill_name,
+                weight=r.weight,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+
+    # --- Analytics Endpoints ---
+
+    def get_funnel_metrics(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[FunnelMetrics]:
+        """Get funnel analytics from materialized view."""
+        from db.schema_v1 import mv_funnel_metrics
+
+        stmt = select(mv_funnel_metrics)
+        if institution_id:
+            stmt = stmt.where(mv_funnel_metrics.c.institution_id == institution_id)
+        if batch_id:
+            stmt = stmt.where(mv_funnel_metrics.c.batch_id == batch_id)
+        if role_id:
+            stmt = stmt.where(mv_funnel_metrics.c.role_id == role_id)
+
+        rows = self.db.execute(stmt).all()
+
+        return [
+            FunnelMetrics(
+                institution_id=r.institution_id,
+                institution_name=r.institution_name,
+                batch_id=r.batch_id,
+                batch_name=r.batch_name,
+                role_id=r.role_id,
+                role_name=r.role_name,
+                total_candidates=r.total_candidates,
+                registered=r.registered,
+                psychometric_done=r.psychometric_done,
+                role_selected=r.role_selected,
+                jd_assessment=r.jd_assessment,
+                learning_a=r.learning_a,
+                interview_ready=r.interview_ready,
+                ai_interview=r.ai_interview,
+                learning_b=r.learning_b,
+                role_fit=r.role_fit,
+                job_matching=r.job_matching,
+                mentor_flag=r.mentor_flag,
+            )
+            for r in rows
+        ]
+
+    def get_skill_gaps(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None, limit: int = 20) -> list[SkillGap]:
+        """Get top skill gaps from materialized view."""
+        from db.schema_v1 import mv_skill_gaps
+
+        stmt = select(mv_skill_gaps).limit(limit)
+        if institution_id:
+            stmt = stmt.where(mv_skill_gaps.c.institution_id == institution_id)
+        if batch_id:
+            stmt = stmt.where(mv_skill_gaps.c.batch_id == batch_id)
+        if role_id:
+            stmt = stmt.where(mv_skill_gaps.c.role_id == role_id)
+
+        rows = self.db.execute(stmt).all()
+
+        return [
+            SkillGap(
+                institution_id=r.institution_id,
+                institution_name=r.institution_name,
+                batch_id=r.batch_id,
+                batch_name=r.batch_name,
+                role_id=r.role_id,
+                role_name=r.role_name,
+                skill_id=r.skill_id,
+                skill_name=r.skill_name,
+                required_level=r.required_level,
+                avg_proficiency=float(r.avg_proficiency),
+                gap=float(r.gap),
+                candidates_affected=r.candidates_affected,
+            )
+            for r in rows
+        ]
+
+    def get_readiness_cohorts(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[ReadinessCohort]:
+        """Get readiness cohort distribution from materialized view."""
+        from db.schema_v1 import mv_readiness_cohorts
+
+        stmt = select(mv_readiness_cohorts)
+        if institution_id:
+            stmt = stmt.where(mv_readiness_cohorts.c.institution_id == institution_id)
+        if batch_id:
+            stmt = stmt.where(mv_readiness_cohorts.c.batch_id == batch_id)
+        if role_id:
+            stmt = stmt.where(mv_readiness_cohorts.c.role_id == role_id)
+
+        rows = self.db.execute(stmt).all()
+
+        return [
+            ReadinessCohort(
+                institution_id=r.institution_id,
+                institution_name=r.institution_name,
+                batch_id=r.batch_id,
+                batch_name=r.batch_name,
+                role_id=r.role_id,
+                role_name=r.role_name,
+                band=ReadinessBand(r.band),
+                count=r.count,
+                avg_ri=float(r.avg_ri),
+            )
+            for r in rows
+        ]
+
+    def get_learning_effectiveness(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[LearningEffectiveness]:
+        """Get learning effectiveness metrics from materialized view."""
+        from db.schema_v1 import mv_learning_effectiveness
+
+        stmt = select(mv_learning_effectiveness)
+        if institution_id:
+            stmt = stmt.where(mv_learning_effectiveness.c.institution_id == institution_id)
+        if batch_id:
+            stmt = stmt.where(mv_learning_effectiveness.c.batch_id == batch_id)
+        if role_id:
+            stmt = stmt.where(mv_learning_effectiveness.c.role_id == role_id)
+
+        rows = self.db.execute(stmt).all()
+
+        return [
+            LearningEffectiveness(
+                institution_id=r.institution_id,
+                institution_name=r.institution_name,
+                batch_id=r.batch_id,
+                batch_name=r.batch_name,
+                role_id=r.role_id,
+                role_name=r.role_name,
+                track=r.track,
+                plans_completed=r.plans_completed,
+                avg_hours=float(r.avg_hours),
+                avg_ri_gain=float(r.avg_ri_gain),
+                completion_rate=float(r.completion_rate),
+            )
+            for r in rows
+        ]
+
+    def get_job_engagement(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[JobEngagement]:
+        """Get job engagement metrics from materialized view."""
+        from db.schema_v1 import mv_job_engagement
+
+        stmt = select(mv_job_engagement)
+        if institution_id:
+            stmt = stmt.where(mv_job_engagement.c.institution_id == institution_id)
+        if batch_id:
+            stmt = stmt.where(mv_job_engagement.c.batch_id == batch_id)
+        if role_id:
+            stmt = stmt.where(mv_job_engagement.c.role_id == role_id)
+
+        rows = self.db.execute(stmt).all()
+
+        return [
+            JobEngagement(
+                institution_id=r.institution_id,
+                institution_name=r.institution_name,
+                batch_id=r.batch_id,
+                batch_name=r.batch_name,
+                role_id=r.role_id,
+                role_name=r.role_name,
+                matches_delivered=r.matches_delivered,
+                opened=r.opened,
+                clicked=r.clicked,
+                applied=r.applied,
+                open_rate=float(r.open_rate) if r.open_rate else 0.0,
+                click_rate=float(r.click_rate) if r.click_rate else 0.0,
+                apply_rate=float(r.apply_rate) if r.apply_rate else 0.0,
+            )
+            for r in rows
+        ]
+
+    def get_score_trends(self, institution_id: Optional[UUID] = None, batch_id: Optional[UUID] = None, role_id: Optional[UUID] = None) -> list[ScoreTrend]:
+        """Get score trend analytics from materialized view."""
+        from db.schema_v1 import mv_score_trends
+
+        stmt = select(mv_score_trends)
+        if institution_id:
+            stmt = stmt.where(mv_score_trends.c.institution_id == institution_id)
+        if batch_id:
+            stmt = stmt.where(mv_score_trends.c.batch_id == batch_id)
+        if role_id:
+            stmt = stmt.where(mv_score_trends.c.role_id == role_id)
+
+        rows = self.db.execute(stmt).all()
+
+        return [
+            ScoreTrend(
+                institution_id=r.institution_id,
+                institution_name=r.institution_name,
+                batch_id=r.batch_id,
+                batch_name=r.batch_name,
+                role_id=r.role_id,
+                role_name=r.role_name,
+                period=r.period,
+                avg_psychometric=float(r.avg_psychometric) if r.avg_psychometric else 0.0,
+                avg_jd=float(r.avg_jd) if r.avg_jd else 0.0,
+                avg_interview=float(r.avg_interview) if r.avg_interview else 0.0,
+                avg_readiness=float(r.avg_readiness) if r.avg_readiness else 0.0,
+            )
+            for r in rows
+        ]
+
+    # --- Helpers ---
 
     def _get_journey(self, journey_id: UUID):
         from db.schema_v1 import journey

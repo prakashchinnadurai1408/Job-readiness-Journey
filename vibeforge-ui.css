@@ -23,11 +23,8 @@
   --vf-success: #22c55e;             /* Primary green: 4.6:1 on #111827 */
   --vf-success-hover: #4ade80;       /* Lighter hover for text: 5.8:1 on #111827 */
   --vf-success-soft: rgba(34, 197, 94, 0.12);
-  --vf-success: #22c55e;             /* Primary green: 4.6:1 on #111827 */
-  --vf-success-hover: #4ade80;       /* Lighter hover for text: 5.8:1 on #111827 */
-  --vf-success-soft: rgba(34, 197, 94, 0.12);
-  --vf-success-bg: #16a34a;          /* Green for button fills with white text (WCAG AA 4.5:1 on white) */
-  --vf-success-bg-hover: #15803d;
+  --vf-success-bg: #15803d;          /* Dark fill for white button text */
+  --vf-success-bg-hover: #166534;
   --vf-success-fg: #ffffff;          /* White text on success button backgrounds */
   --vf-success-text: #86efac;        /* Light green text on dark surfaces (WCAG AA 4.5:1 on #111827) */
   --vf-success-text-hover: #bbf7d0;  /* Even lighter for hover (6.8:1) */
@@ -101,8 +98,8 @@
   --vf-slow: 300ms ease;
   
   /* ===== Focus Ring ===== */
-  --vf-focus-ring: 0 0 0 3px rgba(124, 58, 237, 0.4);
-  --vf-focus-ring-inset: inset 0 0 0 2px #7c3aed;
+  --vf-focus-ring: 0 0 0 3px rgba(192, 132, 252, 0.6);
+  --vf-focus-ring-inset: inset 0 0 0 2px #c084fc;
   
   /* ===== Layout ===== */
   --vf-sidebar-width: 240px;
@@ -194,7 +191,7 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.2; font-weight: var(--vf-font-weight-sem
   white-space: nowrap;
 }
 
-.vf-btn:hover { background: var(--vf-primary-bg-hover); text-decoration: none;
+.vf-btn:hover { background: var(--vf-primary-bg-hover); color: var(--vf-primary-fg); text-decoration: none; }
 .vf-btn:active { transform: translateY(1px); }
 .vf-btn:focus-visible { outline: none; box-shadow: var(--vf-focus-ring); }
 .vf-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
@@ -299,7 +296,7 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.2; font-weight: var(--vf-font-weight-sem
 
 .vf-textarea { min-height: 100px; resize: vertical; }
 
-.vf-field-error { color: var(--vf-danger); font-size: var(--vf-text-xs); margin-top: var(--vf-space-1); }
+.vf-field-error { color: var(--vf-danger-text); font-size: var(--vf-text-xs); margin-top: var(--vf-space-1); }
 
 .vf-help-text { font-size: var(--vf-text-xs); color: var(--vf-text-subtle); margin-top: var(--vf-space-1); }
 
@@ -344,8 +341,8 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.2; font-weight: var(--vf-font-weight-sem
 }
 
 .vf-badge-success { background: var(--vf-success-soft); color: var(--vf-success-text); border-color: transparent; }
-  .vf-badge-warning { background: var(--vf-warning-soft); color: var(--vf-warning); border-color: transparent; }
-  .vf-badge-danger { background: var(--vf-danger-soft); color: var(--vf-danger); border-color: transparent; }
+  .vf-badge-warning { background: var(--vf-warning-soft); color: var(--vf-warning-text); border-color: transparent; }
+  .vf-badge-danger { background: var(--vf-danger-soft); color: var(--vf-danger-text); border-color: transparent; }
   .vf-badge-primary { background: var(--vf-primary-soft); color: var(--vf-primary-text); border-color: transparent; }
 .vf-badge-neutral { background: var(--vf-surface-raised); color: var(--vf-text-muted); border-color: var(--vf-border); }
 
@@ -551,7 +548,7 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.2; font-weight: var(--vf-font-weight-sem
 .vf-kpi-label { font-size: var(--vf-text-sm); color: var(--vf-text-muted); }
 .vf-kpi-trend { font-size: var(--vf-text-xs); font-weight: 500; display: flex; align-items: center; gap: 4px; }
 .vf-kpi-trend.up { color: var(--vf-success); }
-.vf-kpi-trend.down { color: var(--vf-danger); }
+.vf-kpi-trend.down { color: var(--vf-danger-text); }
 .vf-kpi-trend.neutral { color: var(--vf-text-muted); }
 
 /* ===== Nav Section ===== */
@@ -586,7 +583,7 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.2; font-weight: var(--vf-font-weight-sem
 
 .nav-link.active {
   background: var(--vf-primary-soft);
-  color: var(--vf-primary);
+  color: var(--vf-primary-text);
 }
 
 .nav-link svg { width: 18px; height: 18px; flex-shrink: 0; }
@@ -597,8 +594,8 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.2; font-weight: var(--vf-font-weight-sem
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: var(--vf-primary);
-  color: white;
+  background: var(--vf-primary-bg);
+  color: var(--vf-primary-fg);
   display: flex;
   align-items: center;
   justify-content: center;
