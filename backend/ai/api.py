@@ -4,12 +4,16 @@ import hmac
 import os
 import time
 from typing import Annotated
+from uuid import UUID
+
+from fastapi.responses import JSONResponse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, ValidationError
 
 from backend.ai.client import ClaudeClient
 from backend.ai.contracts import Contract
+from backend.ai.idempotency import claim, finish
 from backend.ai.registry import get_prompt
 from backend.ai.service import AIExecutionError, AIService
 from backend.app.core import get_session_factory
@@ -43,16 +47,22 @@ async def signed_payload(request: Request) -> AIRequest:
             raise HTTPException(413, "AI request too large")
     timestamp = request.headers.get("x-webhook-timestamp", "")
     signature = request.headers.get("x-webhook-signature", "")
+    request_id = request.headers.get("x-webhook-request-id", "")
     try:
+        if str(UUID(request_id)) != request_id:
+            raise ValueError
         if abs(time.time() - int(timestamp)) > 300:
             raise ValueError
     except ValueError:
         raise HTTPException(401, "Invalid webhook signature") from None
-    # Bind the signature to the endpoint as well as the exact body bytes.
-    message = timestamp.encode() + b"." + request.url.path.encode() + b"." + bytes(body)
+    # Bind the ID, endpoint, and exact bytes; retries may refresh the timestamp.
+    content = request.url.path.encode() + b"." + bytes(body)
+    message = timestamp.encode() + b"." + request_id.encode() + b"." + content
     expected = hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(signature.encode(), ("sha256=" + expected).encode()):
         raise HTTPException(401, "Invalid webhook signature")
+    request.state.ai_request_id = request_id
+    request.state.ai_request_hash = hashlib.sha256(content).hexdigest()
     try:
         return AIRequest.model_validate_json(bytes(body))
     except (ValidationError, ValueError):
@@ -60,17 +70,26 @@ async def signed_payload(request: Request) -> AIRequest:
 
 
 @router.post("/{prompt_id}")
-def execute_prompt(prompt_id: str, payload: AIRequest = Depends(signed_payload),
+def execute_prompt(prompt_id: str, request: Request, payload: AIRequest = Depends(signed_payload),
                    client=Depends(get_ai_client)):
     try:
         get_prompt(prompt_id)
     except ValueError:
         raise HTTPException(404, "Unknown prompt ID") from None
     with get_session_factory()() as db:
+        request_id = request.state.ai_request_id
+        cached = claim(db, request_id, request.state.ai_request_hash)
+        if cached is not None:
+            return JSONResponse(status_code=cached[0], content=cached[1])
+        status = 200
         try:
-            return AIService(db, client).execute(prompt_id, payload.input, payload.workflow)
+            response = AIService(db, client).execute(prompt_id, payload.input, payload.workflow)
         except AIExecutionError as exc:
-            raise HTTPException(502, {"error": "AI execution failed", "route": "WF-14",
-                                      "run_ids": exc.run_ids}) from None
+            status = 502
+            response = {"detail": {"error": "AI execution failed", "route": "WF-14",
+                                   "run_ids": exc.run_ids}}
         except ValueError:
-            raise HTTPException(422, "Input does not match the prompt contract") from None
+            status = 422
+            response = {"detail": "Input does not match the prompt contract"}
+        finish(db, request_id, status, response)
+        return JSONResponse(status_code=status, content=response)

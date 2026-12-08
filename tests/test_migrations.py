@@ -7,6 +7,7 @@ from alembic.config import Config
 
 from backend.seed import seed
 from db.schema_v1 import metadata
+from db.schema_v2 import metadata as metadata_v2
 from db.views_v1 import VIEW_DEFINITIONS
 
 
@@ -19,7 +20,7 @@ def test_upgrade_seed_downgrade_and_reupgrade(tmp_path, monkeypatch):
     try:
         with engine.begin() as connection:
             inspector = sa.inspect(connection)
-            assert set(inspector.get_table_names()) == set(metadata.tables) | {"alembic_version"}
+            assert set(inspector.get_table_names()) == set(metadata.tables) | set(metadata_v2.tables) | {"alembic_version"}
             assert set(inspector.get_view_names()) == {name for name, _ in VIEW_DEFINITIONS}
             connection.exec_driver_sql("PRAGMA foreign_keys = ON")
             seed(connection)
@@ -49,13 +50,13 @@ def test_postgresql_offline_upgrade_and_downgrade(monkeypatch):
     assert "VECTOR(1024)" in sql
     assert "USING hnsw" in sql
     assert "CREATE TYPE journey_state" in sql
-    assert sql.count("CREATE TABLE ") == len(metadata.tables) + 1
+    assert sql.count("CREATE TABLE ") == len(metadata.tables) + len(metadata_v2.tables) + 1
     assert sql.count("CREATE VIEW ") == 6
     output.seek(0)
     output.truncate(0)
-    command.downgrade(config, "0001:base", sql=True)
+    command.downgrade(config, "0002:base", sql=True)
     sql = output.getvalue()
     assert sql.count("DROP VIEW IF EXISTS ") == 6
-    assert sql.count("DROP TABLE ") == len(metadata.tables) + 1
+    assert sql.count("DROP TABLE ") == len(metadata.tables) + len(metadata_v2.tables) + 1
     assert "DROP TYPE journey_state" in sql
     assert "DROP EXTENSION" not in sql
