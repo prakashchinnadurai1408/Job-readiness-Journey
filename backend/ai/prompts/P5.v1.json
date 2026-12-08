@@ -1,0 +1,4 @@
+{
+  "id": "P5", "version": "1",
+  "instruction": "Using only supplied readiness and skill-gap context, write a recommended approach: summary under 150 words, exactly three concrete actions and eta_days. Do not promise employment or invent assessment results."
+}

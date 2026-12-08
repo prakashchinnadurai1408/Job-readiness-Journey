@@ -6,3 +6,4 @@ psycopg[binary]==3.2.9
 pgvector==0.4.1
 pytest==8.4.0
 httpx==0.28.1
+pydantic-settings==2.9.1

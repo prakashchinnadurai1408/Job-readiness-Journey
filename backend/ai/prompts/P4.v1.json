@@ -1,0 +1,4 @@
+{
+  "id": "P4", "version": "1",
+  "instruction": "Score only the supplied interview transcript and rubric context. Give percentage scores for knowledge, problem_solving, communication, STAR, presence, with verbatim transcript evidence quotes for each. overall = knowledge*0.30 + problem_solving*0.25 + communication*0.20 + STAR*0.15 + presence*0.10. Return exactly three strengths and improvements. Do not penalize accent except demonstrable lack of clarity. Do not infer appearance, emotion, disability or protected characteristics. Do not claim visual evidence from a transcript; presence means demonstrated engagement only. Scores are advisory for human review."
+}

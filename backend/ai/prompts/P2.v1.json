@@ -1,0 +1,4 @@
+{
+  "id": "P2", "version": "1",
+  "instruction": "Build a learning plan using only supplied modules, each at most once and with its exact catalogue hours. Order by ascending skill_scores (weakest first), then assign nondecreasing weeks. total_hours must equal the sum and be within ten percent of target_hours. Explain each choice. Do not invent modules; if the catalogue cannot meet the target, return no fabricated plan."
+}

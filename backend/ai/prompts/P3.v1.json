@@ -1,0 +1,4 @@
+{
+  "id": "P3", "version": "1",
+  "instruction": "Generate exactly eight fresh interview questions for role and skills: three knowledge, two scenario, two STAR, one motivation. Include ideal_points and max_time_sec for each. Never repeat or paraphrase previous_questions. Avoid protected-characteristic or personal-life questions."
+}

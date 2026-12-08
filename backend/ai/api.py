@@ -1,0 +1,76 @@
+"""HMAC-authenticated n8n endpoint; provider access is disabled by default."""
+import hashlib
+import hmac
+import os
+import time
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import Field, ValidationError
+
+from backend.ai.client import ClaudeClient
+from backend.ai.contracts import Contract
+from backend.ai.registry import get_prompt
+from backend.ai.service import AIExecutionError, AIService
+from backend.app.core import get_session_factory
+
+router = APIRouter(prefix="/ai", tags=["ai"])
+MAX_BODY = 262144
+
+
+class AIRequest(Contract):
+    input: dict
+    workflow: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+
+
+def get_ai_client():
+    if os.getenv("AI_MODE", "disabled") != "claude":
+        raise HTTPException(503, "AI provider disabled; use dependency overrides for offline mocks")
+    try:
+        return ClaudeClient(os.getenv("ANTHROPIC_API_KEY", ""), os.getenv("AI_MODEL", ""))
+    except ValueError:
+        raise HTTPException(503, "AI provider configuration incomplete") from None
+
+
+async def signed_payload(request: Request) -> AIRequest:
+    secret = os.getenv("WEBHOOK_SECRET", "")
+    if not secret:
+        raise HTTPException(503, "Webhook authentication is not configured")
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > MAX_BODY:
+            raise HTTPException(413, "AI request too large")
+    timestamp = request.headers.get("x-webhook-timestamp", "")
+    signature = request.headers.get("x-webhook-signature", "")
+    try:
+        if abs(time.time() - int(timestamp)) > 300:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(401, "Invalid webhook signature") from None
+    # Bind the signature to the endpoint as well as the exact body bytes.
+    message = timestamp.encode() + b"." + request.url.path.encode() + b"." + bytes(body)
+    expected = hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature.encode(), ("sha256=" + expected).encode()):
+        raise HTTPException(401, "Invalid webhook signature")
+    try:
+        return AIRequest.model_validate_json(bytes(body))
+    except (ValidationError, ValueError):
+        raise HTTPException(422, "Invalid AI request envelope") from None
+
+
+@router.post("/{prompt_id}")
+def execute_prompt(prompt_id: str, payload: AIRequest = Depends(signed_payload),
+                   client=Depends(get_ai_client)):
+    try:
+        get_prompt(prompt_id)
+    except ValueError:
+        raise HTTPException(404, "Unknown prompt ID") from None
+    with get_session_factory()() as db:
+        try:
+            return AIService(db, client).execute(prompt_id, payload.input, payload.workflow)
+        except AIExecutionError as exc:
+            raise HTTPException(502, {"error": "AI execution failed", "route": "WF-14",
+                                      "run_ids": exc.run_ids}) from None
+        except ValueError:
+            raise HTTPException(422, "Input does not match the prompt contract") from None

@@ -1,0 +1,4 @@
+{
+  "id": "P1", "version": "1",
+  "instruction": "Recommend exactly three distinct roles from roles, ranked by fit_pct descending. Use only supplied traits, aptitude and interests. Explain why, strengths and watchouts. Do not infer protected characteristics. Role fit is advisory, not a hiring decision."
+}
