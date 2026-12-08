@@ -51,7 +51,7 @@ def test_exports_are_reproducible_and_inactive(generated):
             assert sql['parameters']['query'].startswith('SELECT ')
         if number in (5, 8):
             assert nodes['Wait five minutes once']['parameters']['resume'] == 'timeInterval'
-            assert "'/automation/WF-09'" in nodes['Sign delayed status request']['parameters']['jsCode']
+            assert "'/automation/WF-09'" in nodes['Sign delayed retry request']['parameters']['jsCode']
         if number == 14:
             source = nodes['Sign sanitized failure']['parameters']['jsCode']
             assert 'row.execution' not in source

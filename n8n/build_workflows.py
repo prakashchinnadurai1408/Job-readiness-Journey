@@ -9,15 +9,15 @@ CATALOGUE = [
     ('Psychometric & Role Recommendations', 'psychometric.submitted'),
     ('JD Assessment Assignment', 'role.selected'),
     ('JD Gate Decision', 'jd.scored'),
-    ('Learning Track A', 'learning.requested'),
-    ('AI Interview Assignment', 'interview.requested'),
+    ('Learning Track A', 'learning.assign'),
+    ('AI Interview Assignment', 'interview.assign'),
     ('Interview Gate Decision', 'interview.scored'),
-    ('Learning Track B', 'learning.requested'),
+    ('Learning Track B', 'learning.assign'),
     ('Loop Controller', 'learning.completed'),
     ('Readiness Snapshot', 'readiness.requested'),
     ('Job Search & Match', 'jobs.requested'),
-    ('Job Link Dispatch', 'jobs.dispatch.requested'),
-    ('Nudges & Reminders', 'reminder.requested'),
+    ('Job Link Dispatch', 'dispatch.requested'),
+    ('Nudges & Reminders', 'nudge.requested'),
     ('Error & Audit', 'workflow.failed'),
 ]
 
@@ -117,11 +117,11 @@ def extend(number, path, add, link):
             {'field': 'weeks', 'triggerAtDay': [1], 'triggerAtHour': 8}
             if weekly else {'field': 'days', 'triggerAtHour': 8}]}}, 0, 400, 1.2))
         queries = {
-            9: ("SELECT DISTINCT j.id AS journey_id FROM journey j "
+            9: ("SELECT j.id AS journey_id, p.id AS plan_id FROM journey j "
               "JOIN learning_plan p ON p.journey_id = j.id "
               "WHERE j.state::text = ANY($1::text[]) "
-              "AND p.status = ANY($2::text[]) ORDER BY j.id LIMIT $3",
-              "={{ [['LEARNING_A','LEARNING_B'], ['GENERATED','IN_PROGRESS'], 100] }}"),
+              "AND p.status = $2 AND p.quiz_passed = true ORDER BY j.id, p.id LIMIT $3",
+              "={{ [['LEARNING_A','LEARNING_B'], 'COMPLETED', 100] }}"),
             11: ("SELECT id AS journey_id FROM journey WHERE state::text = ANY($1::text[]) "
                "ORDER BY id LIMIT $2", "={{ [['ROLE_FIT','JOB_MATCHING'], 100] }}"),
             13: ("SELECT id AS journey_id FROM journey WHERE state::text = ANY($1::text[]) "
@@ -134,11 +134,14 @@ def extend(number, path, add, link):
             'query': query, 'options': {'queryReplacement': values}}, 220, 400, 2.6)
         read['credentials'] = {'postgres': {'id': 'journey-readonly', 'name': 'journey-readonly'}}
         add(read)
-        event = 'learning.status.requested' if number == 9 else CATALOGUE[number - 1][1]
+        event = 'retry.requested' if number == 9 else CATALOGUE[number - 1][1]
+        data = '{plan_id: row.plan_id}' if number == 9 else '{}'
         envelope = ("if (typeof row.journey_id !== 'string' || !uuid.test(row.journey_id)) "
                   "throw new Error('Invalid scheduled journey ID');\n"
-                  "const envelope = {event: '" + event + "', journey_id: row.journey_id, "
-                  "data: {source: 'schedule'}};")
+                  + ("if (!uuid.test(row.plan_id)) throw new Error('Invalid plan ID');\n"
+                     if number == 9 else "")
+                  + "const envelope = {event: '" + event + "', journey_id: row.journey_id, "
+                  "data: " + data + "};")
         add(code('Sign scheduled envelopes', signer(path, envelope), 440, 400))
         add(http('Submit scheduled receipts', 660, 400))
         for a, b in [('Read-only schedule', 'Read eligible journey IDs'),
@@ -149,26 +152,26 @@ def extend(number, path, add, link):
         add(condition('Learning accepted', '={{ $json.statusCode >= 200 && $json.statusCode < 300 }}', 1320))
         link('Respond with backend status', 'Learning accepted')
         add(code('Preserve polling context', """const e = JSON.parse($('Verify exact bytes').first().json.body);
-return e.journey_id ? [{json: {journey_id: e.journey_id}}] : [];""", 1540))
+const result = $input.first().json.body;
+return e.journey_id && result.plan_id ?
+ [{json: {journey_id: e.journey_id, plan_id: result.plan_id}}] : [];""", 1540))
         add(node('Wait five minutes once', 'wait', {'resume': 'timeInterval',
             'amount': 5, 'unit': 'minutes'}, 1760, version=1.1))
-        add(code('Sign delayed status request', signer('/automation/WF-09', """
-if (!uuid.test(row.journey_id)) throw new Error('Invalid polling journey ID');
-const envelope = {event: 'learning.status.requested', journey_id: row.journey_id,
- data: {source: 'bounded-poll'}};"""), 1980))
-        add(http('Read canonical learning status', 2200))
+        add(code('Sign delayed retry request', signer('/automation/WF-09', """
+if (!uuid.test(row.journey_id) || !uuid.test(row.plan_id))
+ throw new Error('Invalid retry context');
+const envelope = {event: 'retry.requested', journey_id: row.journey_id,
+ data: {plan_id: row.plan_id}};"""), 1980))
+        add(http('Request eligible learning retry', 2200))
         for a, b in [('Learning accepted', 'Preserve polling context'),
                    ('Preserve polling context', 'Wait five minutes once'),
-                   ('Wait five minutes once', 'Sign delayed status request'),
-                   ('Sign delayed status request', 'Read canonical learning status')]:
+                   ('Wait five minutes once', 'Sign delayed retry request'),
+                   ('Sign delayed retry request', 'Request eligible learning retry')]:
             link(a, b)
     if number == 14:
         add(node('Sanitized error trigger', 'errorTrigger', {}, 0, 400))
         add(code('Sign sanitized failure', signer(path, """
-const workflowId = String(row.workflow?.id || 'unknown');
-const safeId = /^[A-Za-z0-9_-]{1,64}$/.test(workflowId) ? workflowId : 'unknown';
-const envelope = {event: 'workflow.failed', journey_id: null,
- data: {workflow_id: safeId, code: 'EXECUTION_FAILED', source: 'error-trigger'}};"""), 220, 400))
+const envelope = {event: 'workflow.failed', journey_id: null, data: {}};"""), 220, 400))
         add(http('Record failure audit', 440, 400))
         link('Sanitized error trigger', 'Sign sanitized failure')
         link('Sign sanitized failure', 'Record failure audit')

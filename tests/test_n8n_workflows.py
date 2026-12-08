@@ -126,25 +126,8 @@ def test_backend_path_and_no_local_gate_logic(exports, workflow_id):
             text, re.IGNORECASE)
 
 
-# Existing cross-part drift: remove entries when generator/backend events align.
-# Only these exact mismatches are expected; schema and other regressions still fail.
-KNOWN_EVENT_DRIFT = {
-    ("WF-05", "learning.requested"): {"learning.assign"},
-    ("WF-06", "interview.requested"): {"interview.assign"},
-    ("WF-08", "learning.requested"): {"learning.assign"},
-    ("WF-09", "learning.status.requested"): {"learning.completed", "retry.requested"},
-    ("WF-12", "jobs.dispatch.requested"): {"dispatch.requested"},
-    ("WF-13", "reminder.requested"): {"nudge.requested"},
-}
-
-
 def assert_backend_event(workflow_id, event):
-    accepted = AutomationService.EVENTS[workflow_id]
-    if event not in accepted and accepted == KNOWN_EVENT_DRIFT.get((workflow_id, event)):
-        pytest.xfail(
-            f"Known cross-part event drift: {workflow_id} emits {event!r}; "
-            f"backend accepts {sorted(accepted)!r}")
-    assert event in accepted
+    assert event in AutomationService.EVENTS[workflow_id]
 
 
 @pytest.mark.parametrize("number,entry", enumerate(build_workflows.CATALOGUE, 1))
