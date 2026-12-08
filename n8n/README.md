@@ -1,140 +1,130 @@
-# Journey automation handoff
+# Journey automation handoff (F5)
 
-## Coordinator: required generation and verification
+## Generate and verify
 
-Only `n8n/` was changed. Local command execution was declined for this parallel
-part; **generated JSON artifacts and test results are not yet available**.
-Run these commands from the project root after merging:
+Run from the project root:
 
 ```
 python n8n/build_workflows.py
-pytest n8n/test_workflows.py -q
+pytest tests/test_automation.py tests/test_n8n_workflows.py n8n/test_workflows.py tests/test_migrations.py -q
 node n8n/test_verification.js
 python n8n/simulate.py
 ```
 
-The generator writes exactly:
-- `n8n/workflows/WF-01.json` through `WF-14.json` (all `active: false`).
-- `n8n/fixtures/happy-path.json`, `learning-and-failure.json`, `prerequisites.json`.
-- `n8n/journey.postman_collection.json` (Postman collection v2.1).
+The generator writes fourteen inactive exports under `n8n/workflows/`, synthetic
+fixtures under `n8n/fixtures/`, and `n8n/journey.postman_collection.json`.
+Generation is deterministic and contains no secrets. Offline tests do not prove
+live n8n import, PostgreSQL operation, or external delivery.
 
-Generation is deterministic; no timestamps, secrets, exported credential values,
-or live execution IDs are included. Tests generate artifacts in a temporary directory
-and compare any materialized checkout exports with those generated artifacts.
-Passing these source tests does not replace materializing the required JSON exports.
-No n8n connection is configured; live import/execution has not been verified.
-Use Connectors → n8n for administrator configuration before deployment.
+## Setup and activation gates
 
-## Authentication and forwarding contract
+1. Apply Alembic migrations through revision 0003 before starting the backend.
+   Startup `create_all` is not a substitute for migrations. Use a fresh canonical
+   F5 journey; legacy F3 records/endpoints are not a compatible automation runner.
+2. Configure matching private `WEBHOOK_SECRET` values in backend and n8n, and a
+   trusted `BACKEND_URL` origin in n8n. Never put credentials in exported files.
+3. An administrator must connect n8n through Connectors → n8n before deployment.
+   Import the exports without activating them.
+4. Permit built-in `crypto` for Code nodes/task runners
+   (`NODE_FUNCTION_ALLOW_BUILTIN=crypto` where applicable). Permit environment
+   reads only under the bank's approved policy.
+5. Bind PostgreSQL credential reference id/name `journey-readonly`, with SELECT
+   only on `journey` and `learning_plan`. Use TLS/private networking and n8n access
+   controls. Configure each workflow's Error Workflow setting with the deployed
+   WF-14 ID.
+6. Complete live contract and security smoke tests before approval to activate.
+   Review schedule pagination/capacity first: each query is capped at 100 rows,
+   without a production pagination cursor.
+
+Execution success/error/manual payload saving is disabled. Wait nodes still
+persist suspended state; protect/encrypt the n8n database and backups and apply
+approved retention and pruning policies.
+
+## Signed forwarding contract
 
 Public production webhook: `POST /webhook/journey/wf-xx`.
-Backend canonical receipt: `POST /automation/WF-XX`.
-**Always sign the backend path, NOT the public webhook path.**
+Backend receipt: `POST /automation/WF-XX`.
+Always sign the **backend path**, not the public webhook path.
 
-Envelope keys are exactly `event`, `journey_id`, `data`; event is a nonempty
-string, journey_id is a canonical lowercase UUID or null, data is an object.
-Use UTF-8 JSON. The maximum incoming body is 262144 bytes.
+Envelope keys are exactly `event`, `journey_id`, `data`. Journey ID is a canonical
+lowercase UUID or null; data is an object. Maximum body size is 262144 bytes.
 
 ```
-x-webhook-timestamp: <integer epoch seconds, within 300 seconds>
+x-webhook-timestamp: <epoch seconds within 300 seconds>
 x-webhook-request-id: <canonical lowercase UUID>
-x-webhook-signature: sha256=<lowercase hex HMAC-SHA256>
+x-webhook-signature: sha256=<lowercase HMAC-SHA256 hex>
 message = timestamp + '.' + request_id + '.' + backend_path + '.' + EXACT_BODY_BYTES
 ```
 
-Verification reads the Webhook node binary `data` buffer, uses Node crypto
-`timingSafeEqual`, rejects non-roundtrippable UTF-8, and validates the envelope
-before HTTP. HTTP sends the same body string (byte-equivalent UTF-8) and the
-same three signature headers to the backend. It does not reserialize JSON.
-Backend response body/status are returned through Respond to Webhook; invalid
-requests are not immediately acknowledged with 200. Transport failures become
-502. Redirects and node retries are disabled. Backend owns durable replay,
-ID/path/body binding, state transitions, assignments, gate evaluation and side
-effects. Retry an identical operation with the same request ID/body/path and a
-fresh timestamp/signature. Never retry a changed body under the same ID.
+The verifier reads Webhook binary `data`, rejects invalid UTF-8, uses constant-time
+signature comparison, and validates the envelope. HTTP forwards byte-equivalent
+UTF-8 and original signing headers without reserializing JSON. Backend status/body
+are returned to the caller; transport errors become 502. Redirects and automatic
+node retries are disabled. The backend owns atomic durable replay protection,
+state transitions, assignments, and all numerical decisions.
 
-## Deployment prerequisites
+For an identical retry, preserve request ID, body and path, with a fresh timestamp
+and signature. A new operation requires a new ID; never change a body under an
+existing ID.
 
-- Set private environment `WEBHOOK_SECRET` and trusted `BACKEND_URL` on n8n.
-  BACKEND_URL is the backend origin, not a user-controlled URL or path prefix.
-- Permit Node built-in `crypto` in the Code-node/task-runner configuration
-  (`NODE_FUNCTION_ALLOW_BUILTIN=crypto` where applicable). Allow Code nodes to
-  read these environment values under the bank's administrator-approved policy.
-- Bind PostgreSQL credential reference **id/name `journey-readonly`**; it must
-  have only SELECT on the required tables, never write privileges.
-- Use TLS/private networking and n8n access control. No credentials are embedded.
-- Set each source workflow's Error Workflow setting to the deployed WF-14 ID
-  after import; exported workflows cannot know that installation-specific ID.
-- Activate only after backend contract, credentials and smoke tests are approved.
-  Active production webhooks are unavailable while these exports stay inactive.
-- Execution success/error/manual payload saving is disabled. Wait nodes still
-  persist execution state while suspended; protect/encrypt the n8n database,
-  backups, and runner access and apply approved retention/pruning policies.
+## Workflow catalogue
 
-## Workflow/event catalogue
-
-| Workflow | Primary event | Behavior delegated to backend |
+| Workflow | Event | Backend behavior |
 |---|---|---|
-| WF-01 | candidate.registered | Onboard existing candidate; return journey ID |
-| WF-02 | psychometric.submitted | Record psychometric results/recommendations |
-| WF-03 | role.selected | Select role and assign JD assessments |
-| WF-04 | jd.scored | Two scores; INTERVIEW vs learning/pending IF branch |
-| WF-05 | learning.requested | Track A; one delayed status check |
-| WF-06 | interview.requested | Interview assignment |
-| WF-07 | interview.scored | Two scores; ROLE_FIT vs learning/pending IF branch |
-| WF-08 | learning.requested | Track B; one delayed status check |
-| WF-09 | learning.completed / learning.status.requested | Loop/status controller |
-| WF-10 | readiness.requested | Compute readiness snapshot |
-| WF-11 | jobs.requested | Match jobs, with weekly schedule |
-| WF-12 | jobs.dispatch.requested | Pending/blocked external delivery |
-| WF-13 | reminder.requested | Pending/blocked reminder, daily schedule |
-| WF-14 | workflow.failed | Sanitized audit event |
+| WF-01 | candidate.registered | Onboard existing candidate |
+| WF-02 | psychometric.submitted | Store score maps and fit_score; recommendations pending |
+| WF-03 | role.selected | Select role; return JD stage_attempt_id |
+| WF-04 | jd.scored | One seq 1/2 score per request; backend evaluates gate |
+| WF-05 | learning.assign | Assign track A; one delayed retry request |
+| WF-06 | interview.assign | Return interview stage_attempt_id; scenarios pending |
+| WF-07 | interview.scored | One seq 1/2 score per request; backend evaluates gate |
+| WF-08 | learning.assign | Assign track B; one delayed retry request |
+| WF-09 | learning.completed / retry.requested | Record progress or check retry eligibility |
+| WF-10 | readiness.requested | Compute snapshot |
+| WF-11 | jobs.requested | Role-fit gate; external matching pending |
+| WF-12 | dispatch.requested | External delivery blocked |
+| WF-13 | nudge.requested | External nudges pending |
+| WF-14 | workflow.failed | Manual reconciliation required |
 
-The backend automation endpoints were absent at the last inspection; the
-coordinator must reconcile these event/data names with the backend agent.
-Gate IF nodes expect a top-level response `decision` string. They annotate the
-backend outcome only, not trigger duplicate assignments. No external email,
-LMS, assessment provider or job delivery integration is claimed to be live.
+Gate IF nodes only annotate backend decisions; they do not duplicate assignments.
+WF-09 daily, WF-11 Monday weekly, and WF-13 daily run at 08:00 UTC. Parameterized
+read-only queries discover candidate IDs. WF-09 also selects completed plan IDs
+and emits `retry.requested`; backend rechecks completion, cooloff, and cycle limits.
+WF-05/08 wait five minutes once, preserving returned plan_id, then submit the same
+retry event to WF-09. This is not a status read or a completion claim; premature
+requests are rejected. There is no unauthenticated resume URL.
 
-WF-09 daily / WF-11 Monday weekly / WF-13 daily run at 08:00 UTC. Each uses a
-fixed parameterized SELECT against actual `journey` / `learning_plan` schema,
-returns IDs only (100-row safety cap), and signs a separate per-journey event.
-The backend must recheck eligibility; schedules are discovery, not authority.
-The cap is intentionally not an unbounded production paginator; review capacity
-and pagination before enabling for a larger cohort.
-WF-05/08 wait five minutes once after successful receipt, then sign a new
-`learning.status.requested` POST to WF-09's backend endpoint. This is a bounded
-status read, not a completion claim or an unauthenticated resume URL.
-WF-14 Error Trigger emits only allowlisted workflow ID, fixed code and source;
-no execution dump, message, stack, transcript or arbitrary error data is sent.
+WF-14 sends only `workflow.failed`, null journey_id and empty data. It deliberately
+does not send error messages, stacks or execution payloads. Its receipt/event log
+is not a correlated failure audit: operators must reconcile failures manually.
+No external LMS, assessment, email or job provider is live.
 
-## Offline simulator and Postman
+## Simulator, fixtures and Postman
 
-`python n8n/simulate.py` validates and prints synthetic fixtures without network
-or a secret. `--sign` signs one selected event offline using environment secret.
-Only `--send --base-url <origin>` enables ONE urllib request; `--target backend`
-selects direct backend instead of public webhook. Redirects are refused.
-Use `--index`, `--journey-id`, `--plan-id`, and `--request-id` as needed.
-Do not log signed production requests. No automatic end-to-end send is attempted.
+`python n8n/simulate.py` validates and prints fixtures offline, without a secret.
+`--sign` signs one event using the environment secret. Only `--send --base-url
+<origin>` permits one request; `--target backend` selects direct backend instead
+of the n8n webhook. Redirects are refused. Select an event with `--index`; override
+journey/plan IDs with `--journey-id` and `--plan-id`. Edit fixture copies for stage
+attempts, catalogue IDs and plan item IDs. Never log signed production requests.
 
-Fixtures require a precreated candidate, active role, role skills, two JD defs
-(seq 1/2), question banks, learning modules and thresholds. Their deterministic
-synthetic IDs are in prerequisites.json; they do not seed the DB. Replace the
-journey ID with onboarding's actual response before subsequent sends. The happy
-path includes onboarding, psychometric, role selection, two JD scores, interview
-assignment, two interview scores and readiness. Track B in the other fixture is
-explicitly a separate failed-interview scenario, not a valid continuation of A.
+Fixtures are synthetic contracts, not seeds or an automatic end-to-end runner.
+Precreate candidate, active role, role skills, question banks, two JD definitions
+(seq 1/2), modules and thresholds. Replace journey_id after WF-01, stage_attempt_id
+after WF-03/WF-06, and plan/item IDs after assignment. Learning completion needs
+actual progress items; retry additionally needs cooloff eligibility. The track B
+example is a separate failed-interview scenario, not a continuation of track A.
 
-Import the generated Postman collection. Set WEBHOOK_SECRET privately in the
-local environment; set N8N_URL and journey_id and replace catalogue/plan IDs.
-The pre-request script resolves and updates the exact raw body, signs the backend
-path, and stores `receipt_WF-XX` plus a body hash for safe retries. Clear both
-receipt variables for a genuinely new operation. No secret environment export
-is provided. Postman is not an automatic stateful end-to-end runner.
+Import the Postman collection and privately set WEBHOOK_SECRET, N8N_URL and
+journey_id. Replace synthetic IDs. There is one editable sample per workflow;
+WF-04/07 require separate seq 1 and seq 2 requests, WF-09 has completion and retry
+variants in the fixtures. The script signs resolved raw bytes and saves
+`receipt_WF-XX` plus its `_hash`. Clear both variables before a new operation
+(including the second score), but retain them for identical retries.
 
-## Sources inspected
+## References
 
 - https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/
-- https://raw.githubusercontent.com/n8n-io/n8n/master/packages/nodes-base/nodes/Webhook/Webhook.node.ts
-- Local build pack (workflow catalogue), db/schema_v1.py (SQL columns/states),
-  backend/ai/api.py (canonical HMAC protocol).
+- https://docs.n8n.io/code/builtin/current-node-input/
+- https://docs.n8n.io/hosting/configuration/configuration-examples/modules-in-code-node/
+- Local build pack, `db/schema_v1.py`, `backend/automation/service.py` and API.

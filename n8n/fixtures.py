@@ -5,7 +5,8 @@ from uuid import NAMESPACE_URL, uuid5
 
 ROOT = Path(__file__).resolve().parent
 IDS = {name: str(uuid5(NAMESPACE_URL, 'journey-fixture/' + name))
-       for name in ('candidate', 'journey', 'role', 'jd1', 'jd2', 'plan')}
+       for name in ('candidate', 'journey', 'role', 'jd1', 'jd2', 'plan',
+                    'jd_attempt', 'interview_attempt', 'plan_item')}
 
 
 def entry(number, event, data, journey=True, label=None):
@@ -19,27 +20,36 @@ def happy_path():
         entry(1, 'candidate.registered', {'candidate_id': IDS['candidate']}, False),
         entry(2, 'psychometric.submitted', {
             'traits': {'conscientiousness': 88}, 'aptitude': {'numerical': 91},
-            'interests': {'software': 94}, 'education': 'Synthetic engineering degree'}),
+            'interests': {'software': 94}, 'fit_score': 92}),
         entry(3, 'role.selected', {'role_id': IDS['role']}),
-        entry(4, 'jd.scored', {'a1_score': 94, 'a2_score': 96}),
-        entry(6, 'interview.requested', {}),
-        entry(7, 'interview.scored', {'i1_score': 90, 'i2_score': 92}),
+        entry(4, 'jd.scored', {'stage_attempt_id': IDS['jd_attempt'],
+              'seq': 1, 'score': 94, 'jd_def_id': IDS['jd1']}),
+        entry(4, 'jd.scored', {'stage_attempt_id': IDS['jd_attempt'],
+              'seq': 2, 'score': 96, 'jd_def_id': IDS['jd2']}),
+        entry(6, 'interview.assign', {}),
+        entry(7, 'interview.scored', {'stage_attempt_id': IDS['interview_attempt'],
+              'seq': 1, 'score': 90, 'scenario_id': 'synthetic-scenario-1'}),
+        entry(7, 'interview.scored', {'stage_attempt_id': IDS['interview_attempt'],
+              'seq': 2, 'score': 92, 'scenario_id': 'synthetic-scenario-2'}),
         entry(10, 'readiness.requested', {}),
         entry(11, 'jobs.requested', {}),
-        entry(12, 'jobs.dispatch.requested', {}),
+        entry(12, 'dispatch.requested', {}),
     ]
 
 
 def learning_path():
     return happy_path()[:3] + [
-        entry(4, 'jd.scored', {'a1_score': 62, 'a2_score': 68}),
-        entry(5, 'learning.requested', {'track': 'A'}),
-        entry(9, 'learning.status.requested', {}),
-        entry(9, 'learning.completed', {'plan_id': IDS['plan'], 'quiz_passed': True}),
-        entry(8, 'learning.requested', {'track': 'B'}, label='Separate LEARNING_B scenario only'),
-        entry(13, 'reminder.requested', {}),
-        entry(14, 'workflow.failed', {'workflow_id': 'synthetic-workflow',
-              'code': 'EXECUTION_FAILED', 'source': 'fixture'}, False),
+        entry(4, 'jd.scored', {'stage_attempt_id': IDS['jd_attempt'],
+              'seq': 1, 'score': 62, 'jd_def_id': IDS['jd1']}),
+        entry(4, 'jd.scored', {'stage_attempt_id': IDS['jd_attempt'],
+              'seq': 2, 'score': 68, 'jd_def_id': IDS['jd2']}),
+        entry(5, 'learning.assign', {}),
+        entry(9, 'learning.completed', {'plan_id': IDS['plan'], 'progress': [
+              {'item_id': IDS['plan_item'], 'progress_pct': 100}], 'quiz_passed': True}),
+        entry(9, 'retry.requested', {'plan_id': IDS['plan']}),
+        entry(8, 'learning.assign', {}, label='Separate LEARNING_B scenario only'),
+        entry(13, 'nudge.requested', {}),
+        entry(14, 'workflow.failed', {}, False),
     ]
 
 
@@ -56,7 +66,9 @@ def generate():
                 'Create active role with role_id, role skills, and JD definitions seq 1 and 2.',
                 'Definitions jd1 and jd2 must reference this role; populate question banks.',
                 'Provide learning modules for tracks A/B, thresholds and interview catalogue.',
-                'Replace journey_id with WF-01 response journey_id (or id) before sending.',
+                'Replace journey_id with WF-01 response journey_id before sending.',
+                  'Replace stage_attempt_id with WF-03/WF-06 response ID for both scores.',
+                  'Replace plan item IDs with actual generated learning_plan_item IDs.',
                 'Learning completion needs real generated plan_id, progress and cooloff eligibility.',
                 'Track B entry is independent: requires failed interview, not the track A path.',
                 'Backend data contracts must be checked before sending; offline fixtures do not seed DB.',
