@@ -1,0 +1,393 @@
+"""Transactional canonical workflows; external capabilities remain explicitly pending."""
+from dataclasses import asdict, fields
+from datetime import timezone
+from decimal import Decimal, InvalidOperation
+from uuid import UUID, uuid4
+
+import sqlalchemy as sa
+from fastapi import HTTPException
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
+
+from backend.app import rules
+from backend.app.schemas import JourneyState, GateDecision
+from db import schema_v1 as t
+from db.schema_v3 import automation_receipt
+
+
+def execute_atomic(db, request_id, request_hash, workflow_id, payload):
+    """Claim, effects and result commit together; conflicting claims wait then replay."""
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
+    with db.begin():
+        claimed = db.execute(insert(automation_receipt).values(
+            request_id=request_id, request_hash=request_hash).on_conflict_do_nothing(
+                index_elements=["request_id"]))
+        row = db.execute(sa.select(automation_receipt).where(
+            automation_receipt.c.request_id == request_id)).mappings().one()
+        if row["request_hash"] != request_hash:
+            raise HTTPException(409, "Request ID already used for different content")
+        if not claimed.rowcount:
+            if row["status_code"] is None:
+                raise HTTPException(409, "Request requires reconciliation")
+            return row["status_code"], row["response"]
+        status = 200
+        try:
+            with db.begin_nested():
+                response = AutomationService(db).execute(workflow_id, payload)
+        except HTTPException as exc:
+            status, response = exc.status_code, {"detail": exc.detail}
+        except (ValueError, TypeError, InvalidOperation):
+            status, response = 422, {"detail": "Invalid workflow data"}
+        except IntegrityError:
+            status, response = 409, {"detail": "Conflicting canonical record"}
+        db.execute(automation_receipt.update().where(
+            automation_receipt.c.request_id == request_id).values(
+                status_code=status, response=response))
+    return status, response
+
+
+def require(condition, detail="Invalid workflow state", status=409):
+    if not condition:
+        raise HTTPException(status, detail)
+
+
+def identifier(value):
+    require(isinstance(value, (str, UUID)), "Expected UUID", 422)
+    try:
+        return UUID(str(value))
+    except ValueError:
+        raise HTTPException(422, "Expected UUID") from None
+
+
+def score(value):
+    require(not isinstance(value, bool) and isinstance(value, (int, float, Decimal)),
+            "Expected score between 0 and 100", 422)
+    number = Decimal(str(value))
+    require(number.is_finite() and 0 <= number <= 100,
+            "Expected score between 0 and 100", 422)
+    require(number == number.quantize(Decimal("0.001")),
+            "Scores support at most three decimal places", 422)
+    return number
+
+
+class AutomationService:
+    EVENTS = {
+        "WF-01": {"candidate.registered"}, "WF-02": {"psychometric.submitted"},
+        "WF-03": {"role.selected"}, "WF-04": {"jd.scored"},
+        "WF-05": {"learning.assign"}, "WF-06": {"interview.assign"},
+        "WF-07": {"interview.scored"}, "WF-08": {"learning.assign"},
+        "WF-09": {"learning.completed", "retry.requested"},
+        "WF-10": {"readiness.requested"}, "WF-11": {"jobs.requested"},
+        "WF-12": {"dispatch.requested"}, "WF-13": {"nudge.requested"},
+        "WF-14": {"workflow.failed"},
+    }
+
+    def __init__(self, db):
+        self.db = db
+        self.j = None
+        self.cfg = rules.RulesConfig()
+
+    def one(self, table, condition, status=404):
+        row = self.db.execute(sa.select(table).where(condition)).mappings().first()
+        require(row is not None, "Canonical record not found", status)
+        return row
+
+    def add(self, table, **values):
+        key = uuid4()
+        self.db.execute(table.insert().values(id=key, **values))
+        return key
+
+    def keys(self, data, required=(), optional=()):
+        require(set(required) <= data.keys() and data.keys() <= set(required) | set(optional),
+                "Invalid workflow data fields", 422)
+
+    def transition(self, target, decision=None):
+        rules.state_transition(JourneyState(self.j["state"]), JourneyState(target),
+                               GateDecision(decision) if decision else None)
+        self.db.execute(t.journey.update().where(t.journey.c.id == self.j["id"]).values(
+            state=target, updated_at=t.now()))
+        self.j = dict(self.j, state=target)
+
+    def attempt(self, stage, cycle):
+        existing = self.db.execute(sa.select(t.stage_attempt).where(
+            t.stage_attempt.c.journey_id == self.j["id"],
+            t.stage_attempt.c.stage == stage, t.stage_attempt.c.cycle_no == cycle
+        )).mappings().first()
+        if existing:
+            require(existing["closed_at"] is None, "Stage already closed")
+            return existing["id"]
+        return self.add(t.stage_attempt, journey_id=self.j["id"], stage=stage,
+                        cycle_no=cycle, started_at=t.now())
+
+    def execute(self, workflow, payload):
+        require(payload.event in self.EVENTS[workflow], "Event does not match workflow", 422)
+        data = payload.data
+        if workflow != "WF-01" and payload.journey_id is not None:
+            self.j = self.db.execute(sa.select(t.journey).where(
+                t.journey.c.id == payload.journey_id).with_for_update()).mappings().first()
+            require(self.j is not None, "Journey not found", 404)
+            config = self.db.execute(sa.select(t.config_threshold).where(sa.or_(
+                t.config_threshold.c.role_id == self.j["target_role_id"],
+                t.config_threshold.c.role_id.is_(None))).order_by(
+                    t.config_threshold.c.role_id.is_(None))).mappings().first()
+            if config:
+                self.cfg = rules.RulesConfig(**{f.name: config[f.name] for f in fields(self.cfg)})
+        elif workflow != "WF-14":
+            require(workflow == "WF-01", "journey_id is required", 422)
+        handler = getattr(self, "wf" + workflow[-2:])
+        result = handler(data, payload)
+        if self.j:
+            result.update(journey_id=str(self.j["id"]), state=self.j["state"])
+        self.add(t.event_log, journey_id=self.j["id"] if self.j else None,
+                 event_type=payload.event, actor="automation", payload={
+                     "workflow": workflow, "status": result["status"]})
+        return result
+
+    def wf01(self, data, payload):
+        self.keys(data, ("candidate_id",))
+        require(payload.journey_id is None, "journey_id must be null", 422)
+        candidate_id = identifier(data["candidate_id"])
+        self.one(t.candidate, t.candidate.c.id == candidate_id)
+        existing = self.db.execute(sa.select(t.journey).where(
+            t.journey.c.candidate_id == candidate_id)).mappings().first()
+        require(existing is None, "Candidate already has a journey")
+        key = self.add(t.journey, candidate_id=candidate_id, state="REGISTERED", current_cycle=1)
+        self.j = self.one(t.journey, t.journey.c.id == key)
+        return {"status": "created"}
+
+    def wf02(self, data, payload):
+        self.keys(data, ("traits", "aptitude", "interests", "fit_score"))
+        require(self.j["state"] == "REGISTERED")
+        maps = {}
+        for name in ("traits", "aptitude", "interests"):
+            require(isinstance(data[name], dict) and bool(data[name]), "Expected score maps", 422)
+            maps[name] = {key: float(score(value)) for key, value in data[name].items()}
+        key = self.add(t.psychometric_result, candidate_id=self.j["candidate_id"],
+                      **maps, fit_score=score(data["fit_score"]), taken_at=t.now())
+        self.transition("PSYCHOMETRIC_DONE")
+        return {"status": "completed", "psychometric_id": str(key),
+                "role_recommendations": "pending"}
+
+    def wf03(self, data, payload):
+        self.keys(data, ("role_id",))
+        require(self.j["state"] == "PSYCHOMETRIC_DONE")
+        role_id = identifier(data["role_id"])
+        role = self.one(t.role, t.role.c.id == role_id)
+        require(role["active"], "Role is inactive")
+        self.db.execute(t.journey.update().where(t.journey.c.id == self.j["id"]).values(
+            target_role_id=role_id))
+        self.j = dict(self.j, target_role_id=role_id)
+        self.transition("ROLE_SELECTED")
+        self.transition("JD_ASSESSMENT")
+        key = self.attempt("JD", 1)
+        return {"status": "assigned", "stage_attempt_id": str(key)}
+
+    def wf04(self, data, payload):
+        return self.scored(data, "JD")
+
+    def wf07(self, data, payload):
+        return self.scored(data, "INTERVIEW")
+
+    def scored(self, data, stage):
+        is_jd = stage == "JD"
+        self.keys(data, ("stage_attempt_id", "seq", "score",
+                        "jd_def_id" if is_jd else "scenario_id"))
+        require(self.j["state"] == ("JD_ASSESSMENT" if is_jd else "AI_INTERVIEW"))
+        require(type(data["seq"]) is int and data["seq"] in (1, 2), "seq must be 1 or 2", 422)
+        attempt_id = identifier(data["stage_attempt_id"])
+        attempt = self.one(t.stage_attempt, t.stage_attempt.c.id == attempt_id)
+        require(attempt["journey_id"] == self.j["id"] and attempt["stage"] == stage
+                and attempt["closed_at"] is None, "Invalid stage attempt")
+        latest = self.db.execute(sa.select(sa.func.max(t.stage_attempt.c.cycle_no)).where(
+            t.stage_attempt.c.journey_id == self.j["id"],
+            t.stage_attempt.c.stage == stage)).scalar_one()
+        require(attempt["cycle_no"] == latest, "Stale stage attempt")
+        value = score(data["score"])
+        if is_jd:
+            definition = self.one(t.jd_assessment_def,
+                                t.jd_assessment_def.c.id == identifier(data["jd_def_id"]))
+            require(definition["role_id"] == self.j["target_role_id"]
+                    and definition["seq"] == data["seq"], "Invalid JD definition")
+            self.add(t.assessment_attempt, stage_attempt_id=attempt_id,
+                     jd_def_id=definition["id"], score=value,
+                     question_set_id=str(definition["question_bank_id"]), submitted_at=t.now())
+            values = self.db.execute(sa.select(t.assessment_attempt.c.score).where(
+                t.assessment_attempt.c.stage_attempt_id == attempt_id)).scalars().all()
+        else:
+            require(isinstance(data["scenario_id"], str) and 0 < len(data["scenario_id"]) <= 200,
+                    "Invalid scenario_id", 422)
+            self.add(t.interview_attempt, stage_attempt_id=attempt_id, seq=data["seq"],
+                     scenario_id=data["scenario_id"], overall_score=value, submitted_at=t.now())
+            values = self.db.execute(sa.select(t.interview_attempt.c.overall_score).where(
+                t.interview_attempt.c.stage_attempt_id == attempt_id)).scalars().all()
+        if len(values) < 2:
+            return {"status": "pending", "reason": "second_score_required"}
+        require(len(values) == 2, "Invalid score count")
+        result = (rules.jd_gate if is_jd else rules.interview_gate)(*values, self.cfg)
+        self.db.execute(t.stage_attempt.update().where(t.stage_attempt.c.id == attempt_id).values(
+            avg_score=result["avg"], decision=result["decision"], threshold_used=result["threshold"],
+            config_used={key: float(value) for key, value in asdict(self.cfg).items()}, closed_at=t.now()))
+        target = "INTERVIEW_READY" if result["decision"] == "INTERVIEW" else result["decision"]
+        self.transition(target, result["decision"])
+        return {"status": "completed", **result}
+
+    def wf06(self, data, payload):
+        self.keys(data)
+        require(self.j["state"] == "INTERVIEW_READY")
+        self.transition("AI_INTERVIEW")
+        key = self.attempt("INTERVIEW", 1)
+        return {"status": "assigned", "stage_attempt_id": str(key), "scenario_generation": "pending"}
+
+    def wf05(self, data, payload):
+        return self.learning_assign(data, "A")
+
+    def wf08(self, data, payload):
+        return self.learning_assign(data, "B")
+
+    def learning_assign(self, data, track):
+        self.keys(data, optional=("stage_attempt_id",))
+        require(self.j["state"] == "LEARNING_" + track)
+        stage = "JD" if track == "A" else "INTERVIEW"
+        attempt = self.db.execute(sa.select(t.stage_attempt).where(
+            t.stage_attempt.c.journey_id == self.j["id"],
+            t.stage_attempt.c.stage == stage).order_by(
+                t.stage_attempt.c.cycle_no.desc())).mappings().first()
+        require(attempt is not None and attempt["decision"] == "LEARNING_" + track,
+                "No failed stage available")
+        if "stage_attempt_id" in data:
+            require(identifier(data["stage_attempt_id"]) == attempt["id"], "Stale stage attempt")
+        existing = self.db.execute(sa.select(t.learning_plan).where(
+            t.learning_plan.c.stage_attempt_id == attempt["id"])).mappings().first()
+        if existing:
+            return {"status": "pending", "plan_id": str(existing["id"]),
+                    "provider": "pending"}
+        # Reconstruct the gate from its frozen configuration, not caller hours.
+        cfg = rules.RulesConfig(**attempt["config_used"])
+        if track == "A":
+            values = self.db.execute(sa.select(t.assessment_attempt.c.score).where(
+                t.assessment_attempt.c.stage_attempt_id == attempt["id"])).scalars().all()
+        else:
+            values = self.db.execute(sa.select(t.interview_attempt.c.overall_score).where(
+                t.interview_attempt.c.stage_attempt_id == attempt["id"])).scalars().all()
+        require(len(values) == 2, "Stage scores incomplete")
+        gate = (rules.jd_gate if track == "A" else rules.interview_gate)(*values, cfg)
+        require(gate["decision"] == "LEARNING_" + track, "Stage does not require learning")
+        target = Decimal(str(gate["hours"]))
+        modules = self.db.execute(sa.select(t.learning_module).where(
+            t.learning_module.c.role_id == self.j["target_role_id"],
+            t.learning_module.c.track.in_((track, "BOTH"))).order_by(
+                t.learning_module.c.id)).mappings().all()
+        if sum((m["hours"] for m in modules), Decimal(0)) < target:
+            return {"status": "blocked", "reason": "insufficient_catalogue_hours"}
+        plan_id = self.add(t.learning_plan, journey_id=self.j["id"],
+                           stage_attempt_id=attempt["id"], track=track,
+                           target_hours=target, status="ASSIGNED")
+        remaining = target
+        for seq, module in enumerate(modules, 1):
+            hours = min(remaining, module["hours"])
+            self.add(t.learning_plan_item, plan_id=plan_id, module_id=module["id"],
+                     seq=seq, hours=hours, progress_pct=0)
+            remaining -= hours
+            if remaining <= 0:
+                break
+        return {"status": "pending", "plan_id": str(plan_id),
+                "target_hours": float(target), "provider": "pending"}
+
+    def wf09(self, data, payload):
+        completing = payload.event == "learning.completed"
+        self.keys(data, ("plan_id", "progress", "quiz_passed") if completing else ("plan_id",))
+        plan = self.one(t.learning_plan, t.learning_plan.c.id == identifier(data["plan_id"]))
+        require(plan["journey_id"] == self.j["id"], "Plan belongs to another journey")
+        require(self.j["state"] == "LEARNING_" + plan["track"])
+        attempt = self.one(t.stage_attempt, t.stage_attempt.c.id == plan["stage_attempt_id"])
+        latest = self.db.execute(sa.select(sa.func.max(t.stage_attempt.c.cycle_no)).where(
+            t.stage_attempt.c.journey_id == self.j["id"],
+            t.stage_attempt.c.stage == attempt["stage"])).scalar_one()
+        require(attempt["cycle_no"] == latest, "Stale learning plan")
+        if completing:
+            require(type(data["quiz_passed"]) is bool and isinstance(data["progress"], list),
+                    "Expected progress list and quiz boolean", 422)
+            items = {i["id"]: i for i in self.db.execute(sa.select(t.learning_plan_item).where(
+                t.learning_plan_item.c.plan_id == plan["id"])).mappings()}
+            seen = set()
+            for entry in data["progress"]:
+                require(isinstance(entry, dict), "Invalid progress entry", 422)
+                self.keys(entry, ("item_id", "progress_pct"))
+                key = identifier(entry["item_id"])
+                require(key in items and key not in seen, "Invalid or duplicate item", 422)
+                seen.add(key)
+                pct = score(entry["progress_pct"])
+                require(pct >= items[key]["progress_pct"], "Progress cannot decrease", 422)
+                self.db.execute(t.learning_plan_item.update().where(
+                    t.learning_plan_item.c.id == key).values(
+                        progress_pct=pct, completed_at=t.now() if pct == 100 else None))
+            completed = self.db.execute(sa.select(sa.func.sum(
+                t.learning_plan_item.c.hours * t.learning_plan_item.c.progress_pct / 100)).where(
+                    t.learning_plan_item.c.plan_id == plan["id"])).scalar_one() or Decimal(0)
+            eligible, reason = rules.learning_completion_eligible(
+                completed, plan["target_hours"], data["quiz_passed"], self.cfg.completion_pct)
+            self.db.execute(t.learning_plan.update().where(t.learning_plan.c.id == plan["id"]).values(
+                quiz_passed=data["quiz_passed"], status="COMPLETED" if eligible else "IN_PROGRESS",
+                completed_at=t.now() if eligible else None))
+            return {"status": "completed" if eligible else "blocked", "reason": reason}
+        require(plan["status"] == "COMPLETED" and plan["quiz_passed"] is True,
+                "Learning must be completed before retry")
+        last = attempt["closed_at"]
+        # The existing pure retry rule compares naive UTC timestamps.
+        if last is not None and last.tzinfo is not None:
+            last = last.astimezone(timezone.utc).replace(tzinfo=None)
+        allowed, reason = rules.next_cycle_allowed(
+            JourneyState(self.j["state"]), attempt["cycle_no"],
+            max_cycles=int(self.cfg.max_cycles), cooloff_days=float(self.cfg.cooloff_days),
+            last_attempt_at=last, learning_completed=True)
+        if not allowed:
+            return {"status": "blocked", "reason": reason}
+        cycle = attempt["cycle_no"] + 1
+        self.transition("JD_ASSESSMENT" if plan["track"] == "A" else "AI_INTERVIEW")
+        self.db.execute(t.journey.update().where(t.journey.c.id == self.j["id"]).values(
+            current_cycle=cycle))
+        key = self.attempt(attempt["stage"], cycle)
+        return {"status": "assigned", "stage_attempt_id": str(key), "cycle": cycle}
+
+    def wf10(self, data, payload):
+        self.keys(data)
+        psychometric = self.db.execute(sa.select(t.psychometric_result.c.fit_score).where(
+            t.psychometric_result.c.candidate_id == self.j["candidate_id"]).order_by(
+                t.psychometric_result.c.taken_at.desc(),
+                t.psychometric_result.c.created_at.desc()).limit(1)).scalar_one_or_none()
+        components = {}
+        for stage in ("JD", "INTERVIEW"):
+            components[stage] = self.db.execute(sa.select(t.stage_attempt.c.avg_score).where(
+                t.stage_attempt.c.journey_id == self.j["id"],
+                t.stage_attempt.c.stage == stage,
+                t.stage_attempt.c.closed_at.is_not(None)).order_by(
+                    t.stage_attempt.c.cycle_no.desc()).limit(1)).scalar_one_or_none()
+        result = rules.readiness(psychometric, components["JD"], components["INTERVIEW"],
+                                 self.cfg, role_fit=self.j["state"] in ("ROLE_FIT", "JOB_MATCHING"))
+        snapshot_id = self.add(t.readiness_snapshot, journey_id=self.j["id"],
+                               **{key: value for key, value in result.items()
+                                  if key != "provisional"})
+        self.db.execute(t.journey.update().where(t.journey.c.id == self.j["id"]).values(
+            ri_latest=result["ri"], updated_at=t.now()))
+        return {"status": "completed", "snapshot_id": str(snapshot_id), **result}
+
+    def wf11(self, data, payload):
+        self.keys(data)
+        require(self.j["state"] in ("ROLE_FIT", "JOB_MATCHING"), "Role Fit required for jobs")
+        if self.j["state"] == "ROLE_FIT":
+            self.transition("JOB_MATCHING")
+        return {"status": "pending", "reason": "external_job_matching_not_implemented"}
+
+    def wf12(self, data, payload):
+        self.keys(data)
+        require(self.j["state"] == "JOB_MATCHING", "Job matching required before dispatch")
+        return {"status": "blocked", "reason": "external_delivery_not_implemented"}
+
+    def wf13(self, data, payload):
+        self.keys(data)
+        return {"status": "pending", "reason": "external_nudges_not_implemented"}
+
+    def wf14(self, data, payload):
+        self.keys(data)
+        return {"status": "blocked", "reason": "manual_reconciliation_required"}
