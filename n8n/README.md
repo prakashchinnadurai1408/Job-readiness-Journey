@@ -99,6 +99,33 @@ does not send error messages, stacks or execution payloads. Its receipt/event lo
 is not a correlated failure audit: operators must reconcile failures manually.
 No external LMS, assessment, email or job provider is live.
 
+## Assessment evidence and targeted learning
+
+WF-04 accepts optional `skill_scores`: a nonempty list of up to 200 objects with
+`skill_id`, `score`, and optional `max_score` (default 100). Skills must belong to
+the selected role and appear once per submission. Values must be finite numbers
+from 0 to 100, with at most three decimal places; the maximum must be positive
+and the score cannot exceed it. Explicit null evidence is rejected.
+
+WF-07 accepts optional `dimensions`, `rubric_version`, and `model_version` together.
+Dimensions must contain exactly `knowledge`, `problem_solving`, `communication`,
+`STAR`, and `presence`, each with a 0–100 `score` and nonblank `evidence` text
+(up to 10000 characters). Version strings must be nonblank and at most 200
+characters. The overall score must match the weighted rubric within 0.01;
+weights are 30%, 25%, 20%, 15%, and 10%, respectively. Evidence is stored as
+supplied; this endpoint does not verify quotations against a transcript.
+
+Both contracts retain compatibility with score-only submissions. Invalid evidence
+rolls back the assessment and journey changes atomically. Evidence is persisted in
+canonical child tables; it does not replace the existing numerical gate rules.
+
+WF-05/08 rank modules by ascending mean normalized skill score from the relevant
+JD attempt. Track B uses the latest closed JD attempt because interview dimensions
+are not skill identifiers. Unmeasured skills follow measured skills; role-skill
+weight breaks equal-score ties, then module UUID provides stable ordering. Without
+skill evidence, UUID ordering is preserved. Allocation retains exact target hours
+(including a partial final module), catalogue-capacity checks, and plan reuse.
+
 ## Simulator, fixtures and Postman
 
 `python n8n/simulate.py` validates and prints fixtures offline, without a secret.

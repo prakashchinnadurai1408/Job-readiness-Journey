@@ -192,7 +192,9 @@ class AutomationService:
     def scored(self, data, stage):
         is_jd = stage == "JD"
         self.keys(data, ("stage_attempt_id", "seq", "score",
-                        "jd_def_id" if is_jd else "scenario_id"))
+                        "jd_def_id" if is_jd else "scenario_id"),
+                  optional=("skill_scores",) if is_jd else
+                  ("dimensions", "rubric_version", "model_version"))
         require(self.j["state"] == ("JD_ASSESSMENT" if is_jd else "AI_INTERVIEW"))
         require(type(data["seq"]) is int and data["seq"] in (1, 2), "seq must be 1 or 2", 422)
         attempt_id = identifier(data["stage_attempt_id"])
@@ -209,16 +211,24 @@ class AutomationService:
                                 t.jd_assessment_def.c.id == identifier(data["jd_def_id"]))
             require(definition["role_id"] == self.j["target_role_id"]
                     and definition["seq"] == data["seq"], "Invalid JD definition")
-            self.add(t.assessment_attempt, stage_attempt_id=attempt_id,
+            evidence = self.jd_evidence(data["skill_scores"]) if "skill_scores" in data else []
+            assessment_id = self.add(t.assessment_attempt, stage_attempt_id=attempt_id,
                      jd_def_id=definition["id"], score=value,
                      question_set_id=str(definition["question_bank_id"]), submitted_at=t.now())
+            for entry in evidence:
+                self.add(t.skill_score, assessment_attempt_id=assessment_id, **entry)
             values = self.db.execute(sa.select(t.assessment_attempt.c.score).where(
                 t.assessment_attempt.c.stage_attempt_id == attempt_id)).scalars().all()
         else:
             require(isinstance(data["scenario_id"], str) and 0 < len(data["scenario_id"]) <= 200,
                     "Invalid scenario_id", 422)
-            self.add(t.interview_attempt, stage_attempt_id=attempt_id, seq=data["seq"],
-                     scenario_id=data["scenario_id"], overall_score=value, submitted_at=t.now())
+            evidence = self.interview_evidence(data, value)
+            interview_id = self.add(t.interview_attempt, stage_attempt_id=attempt_id, seq=data["seq"],
+                     scenario_id=data["scenario_id"], overall_score=value, submitted_at=t.now(),
+                     rubric_version=data.get("rubric_version"), model_version=data.get("model_version"))
+            for name, entry in evidence.items():
+                self.add(t.interview_dimension_score, interview_attempt_id=interview_id,
+                         dimension=name, score=entry["score"], evidence=entry["evidence"])
             values = self.db.execute(sa.select(t.interview_attempt.c.overall_score).where(
                 t.interview_attempt.c.stage_attempt_id == attempt_id)).scalars().all()
         if len(values) < 2:
@@ -231,6 +241,51 @@ class AutomationService:
         target = "INTERVIEW_READY" if result["decision"] == "INTERVIEW" else result["decision"]
         self.transition(target, result["decision"])
         return {"status": "completed", **result}
+
+    def jd_evidence(self, entries):
+        require(isinstance(entries, list) and 0 < len(entries) <= 200,
+                "Expected nonempty skill_scores list (maximum 200)", 422)
+        allowed = set(self.db.execute(sa.select(t.role_skill.c.skill_id).where(
+            t.role_skill.c.role_id == self.j["target_role_id"])).scalars())
+        result, seen = [], set()
+        for entry in entries:
+            require(isinstance(entry, dict), "Invalid skill score", 422)
+            self.keys(entry, ("skill_id", "score"), ("max_score",))
+            key = identifier(entry["skill_id"])
+            require(key in allowed and key not in seen, "Invalid or duplicate role skill", 422)
+            seen.add(key)
+            maximum = score(entry.get("max_score", 100))
+            value = score(entry["score"])
+            require(maximum > 0 and value <= maximum, "Invalid skill score range", 422)
+            result.append({"skill_id": key, "score": value, "max_score": maximum})
+        return result
+
+    def interview_evidence(self, data, overall):
+        fields = {"dimensions", "rubric_version", "model_version"}
+        if not fields.intersection(data):
+            return {}
+        require(fields <= data.keys(), "Rubric evidence requires version metadata", 422)
+        for name in ("rubric_version", "model_version"):
+            require(isinstance(data[name], str) and 0 < len(data[name].strip()) <= 200,
+                    "Invalid rubric/model version", 422)
+        weights = {"knowledge": Decimal(".30"), "problem_solving": Decimal(".25"),
+                   "communication": Decimal(".20"), "STAR": Decimal(".15"),
+                   "presence": Decimal(".10")}
+        dimensions = data["dimensions"]
+        require(isinstance(dimensions, dict) and dimensions.keys() == weights.keys(),
+                "Expected all five rubric dimensions", 422)
+        result = {}
+        for name, entry in dimensions.items():
+            require(isinstance(entry, dict), "Invalid rubric dimension", 422)
+            self.keys(entry, ("score", "evidence"))
+            require(isinstance(entry["evidence"], str) and
+                    0 < len(entry["evidence"].strip()) <= 10000,
+                    "Expected nonempty evidence text (maximum 10000 characters)", 422)
+            result[name] = {"score": score(entry["score"]), "evidence": entry["evidence"]}
+        weighted = sum(result[name]["score"] * weight for name, weight in weights.items())
+        require(abs(weighted - overall) <= Decimal(".01"),
+                "Overall score must match weighted rubric", 422)
+        return result
 
     def wf06(self, data, payload):
         self.keys(data)
@@ -278,6 +333,7 @@ class AutomationService:
             t.learning_module.c.role_id == self.j["target_role_id"],
             t.learning_module.c.track.in_((track, "BOTH"))).order_by(
                 t.learning_module.c.id)).mappings().all()
+        modules = self.rank_learning_modules(modules, attempt, track)
         if sum((m["hours"] for m in modules), Decimal(0)) < target:
             return {"status": "blocked", "reason": "insufficient_catalogue_hours"}
         plan_id = self.add(t.learning_plan, journey_id=self.j["id"],
@@ -293,6 +349,39 @@ class AutomationService:
                 break
         return {"status": "pending", "plan_id": str(plan_id),
                 "target_hours": float(target), "provider": "pending"}
+
+    def rank_learning_modules(self, modules, attempt, track):
+        """Weakest measured role skills first; unmeasured skills follow, never score zero.
+
+        Interview dimensions are not skill IDs. Track B therefore uses the latest
+        closed JD evidence rather than inventing a rubric-to-skill mapping.
+        """
+        jd_id = attempt["id"]
+        if track == "B":
+            jd_id = self.db.execute(sa.select(t.stage_attempt.c.id).where(
+                t.stage_attempt.c.journey_id == self.j["id"],
+                t.stage_attempt.c.stage == "JD",
+                t.stage_attempt.c.closed_at.is_not(None)).order_by(
+                    t.stage_attempt.c.cycle_no.desc()).limit(1)).scalar_one_or_none()
+        rows = self.db.execute(sa.select(
+            t.skill_score.c.skill_id, t.skill_score.c.score, t.skill_score.c.max_score
+        ).join(t.assessment_attempt,
+               t.skill_score.c.assessment_attempt_id == t.assessment_attempt.c.id).where(
+                   t.assessment_attempt.c.stage_attempt_id == jd_id)).mappings()
+        scores = {}
+        for row in rows:
+            scores.setdefault(row["skill_id"], []).append(
+                row["score"] * Decimal(100) / row["max_score"])
+        averages = {key: sum(values) / len(values) for key, values in scores.items()}
+        weights = dict(self.db.execute(sa.select(
+            t.role_skill.c.skill_id, t.role_skill.c.weight).where(
+                t.role_skill.c.role_id == self.j["target_role_id"])).all())
+        # UUID tie-breaks preserve stable ordering for score-only integrations too.
+        return sorted(modules, key=lambda module: (
+            module["skill_id"] not in averages,
+            averages.get(module["skill_id"], Decimal(100)),
+            -weights.get(module["skill_id"], Decimal(0)) if averages else Decimal(0),
+            str(module["id"])))
 
     def wf09(self, data, payload):
         completing = payload.event == "learning.completed"
