@@ -30,7 +30,33 @@ def signed(body, path, timestamp=None, request_id=None):
 @pytest.fixture
 def endpoint(monkeypatch, tmp_path):
     from backend.automation import api
-    from db import schema_v3  # Receipts have independent metadata.
+    from db import schema_v2, schema_v3, schema_v4
+    from backend.ai.client import Completion
+
+    class JourneyClient:
+        model = "offline-journey-test"
+
+        def __init__(self):
+            self.calls = []
+
+        def complete(self, prompt, data, retry=False):
+            self.calls.append((prompt.id, data))
+            if prompt.id == "P1":
+                output = {"roles": [
+                    {"role_id": role["role_id"], "fit_pct": 95 - rank,
+                     "why": "Matches analytical interests", "strengths": ["Analysis"],
+                     "watchouts": ["Practice communication"]}
+                    for rank, role in enumerate(data["roles"][:3])]}
+            else:
+                categories = ["knowledge"] * 3 + ["scenario"] * 2 + ["STAR"] * 2 + ["motivation"]
+                output = {"questions": [
+                    {"category": category, "question": f"Run {len(self.calls)} question {index}",
+                     "ideal_points": ["Explain with evidence"], "max_time_sec": 120}
+                    for index, category in enumerate(categories)]}
+            return Completion(json.dumps(output), self.model)
+
+    ai_client = JourneyClient()
+    monkeypatch.setattr(api, "get_ai_client", lambda: ai_client)
 
     monkeypatch.setenv("WEBHOOK_SECRET", SECRET)
     engine = sa.create_engine(f"sqlite:///{tmp_path / 'automation.db'}",
@@ -41,12 +67,16 @@ def endpoint(monkeypatch, tmp_path):
         connection.execute("PRAGMA foreign_keys=ON")
 
     schema.metadata.create_all(engine)
+    schema_v2.metadata.create_all(engine)
     schema_v3.metadata.create_all(engine)
+    schema_v4.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
     monkeypatch.setattr(api, "get_session_factory", lambda: factory)
     app = FastAPI()
     app.include_router(api.router)
     with TestClient(app) as client:
+        client.ai_client = ai_client
+        client.factory = factory
         yield client, factory
     engine.dispose()
 
@@ -62,6 +92,8 @@ def candidate(endpoint):
         db.execute(schema.candidate.insert().values(id=ids["candidate"], batch_id=ids["batch"],
                                                    name="Synthetic Candidate"))
         db.execute(schema.role.insert().values(id=ids["role"], name="Synthetic Analyst"))
+        for name in ("Synthetic Engineer", "Synthetic Designer"):
+            db.execute(schema.role.insert().values(name=name))
         db.execute(schema.journey.insert().values(id=ids["journey"], candidate_id=ids["candidate"],
                                                  target_role_id=ids["role"], state="REGISTERED"))
         db.execute(schema.config_threshold.insert().values())
@@ -176,8 +208,14 @@ def submit_scores(client, candidate, catalogue, stage_id, stage, value):
     workflow, event = ("WF-04", "jd.scored") if stage == "JD" else ("WF-07", "interview.scored")
     for seq in (1, 2):
         data = {"stage_attempt_id": stage_id, "seq": seq, "score": value}
-        data.update({"jd_def_id": str(catalogue[seq - 1])} if stage == "JD"
-                    else {"scenario_id": f"synthetic-scenario-{seq}"})
+        if stage == "JD":
+            data["jd_def_id"] = str(catalogue[seq - 1])
+        else:
+            from db.schema_v4 import interview_assignment
+            with client.factory() as db:
+                data["scenario_id"] = db.scalar(sa.select(interview_assignment.c.scenario_id).where(
+                    interview_assignment.c.stage_attempt_id == UUID(stage_id),
+                    interview_assignment.c.seq == seq))
         response = invoke(client, workflow, event, candidate["journey"], data)
         assert response.status_code == 200, response.text
         if seq == 1:
@@ -335,6 +373,18 @@ def test_learning_completion_and_retry(endpoint, candidate, learning):
     assert result["cycle"] == 2
     assert result["state"] == ("JD_ASSESSMENT" if learning["track"] == "A" else "AI_INTERVIEW")
     assert result["stage_attempt_id"] != learning["stage_id"]
+    if learning["track"] == "B":
+        from db.schema_v4 import interview_assignment
+        with factory() as db:
+            old_scripts = db.execute(sa.select(interview_assignment.c.script).where(
+                interview_assignment.c.stage_attempt_id == UUID(learning["stage_id"]))).scalars().all()
+        old_questions = {q["question"] for script in old_scripts for q in script["questions"]}
+        new_questions = {q["question"] for item in result["interviews"]
+                         for q in item["script"]["questions"]}
+        assert len(new_questions) == 16
+        assert old_questions.isdisjoint(new_questions)
+        last_inputs = [data for prompt, data in client.ai_client.calls if prompt == "P3"][-2:]
+        assert all(old_questions.issubset(set(data["previous_questions"])) for data in last_inputs)
     with factory() as db:
         attempt = db.execute(sa.select(schema.stage_attempt).where(
             schema.stage_attempt.c.id == UUID(result["stage_attempt_id"]))).mappings().one()

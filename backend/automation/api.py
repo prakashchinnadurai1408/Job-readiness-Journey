@@ -11,7 +11,9 @@ from pydantic import BaseModel, ConfigDict, StrictStr, ValidationError
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from backend.app.core import get_session_factory
-from backend.automation.service import AutomationService, execute_atomic
+from backend.automation.service import AutomationService
+from backend.automation.ai import execute_integrated
+from backend.ai.api import get_ai_client
 
 router = APIRouter(prefix="/automation", tags=["automation"])
 MAX_BODY = 262144
@@ -62,10 +64,9 @@ def execute_workflow(workflow_id: str, request: Request,
     if workflow_id not in AutomationService.EVENTS:
         raise HTTPException(404, "Unknown workflow ID")
     try:
-        with get_session_factory()() as db:
-            status, response = execute_atomic(
-                db, request.state.automation_request_id,
-                request.state.automation_request_hash, workflow_id, payload)
+        status, response = execute_integrated(
+            get_session_factory(), get_ai_client, request.state.automation_request_id,
+            request.state.automation_request_hash, workflow_id, payload)
         return JSONResponse(status_code=status, content=response)
     except IntegrityError:
         raise HTTPException(409, "Conflicting canonical record") from None

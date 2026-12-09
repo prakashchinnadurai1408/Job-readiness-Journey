@@ -9,7 +9,13 @@ Verified: 142 tests passed across assessment evidence, automation and n8n workfl
 contracts. Live PostgreSQL, n8n activation and external providers remain unverified.
 
 ## Phase 2 — AI journey integration
-- [ ] Integrate role recommendations and interview generation with audited AI execution.
+- [x] Integrate role recommendations and interview generation with audited AI execution.
+
+Verified: full Python test suite passes with no new failures. Coverage includes
+recommendation provenance and selection, configurable JD gates, two JD-specific
+interviews, fresh retry questions, replay protection and durable provider failures.
+Migration upgrade/downgrade and offline PostgreSQL SQL generation pass.
+Live PostgreSQL, external AI providers and n8n activation remain unverified.
 
 ## Phase 3 — Jobs and delivery
 - [ ] Implement ranked job matching and deduplicated weekly delivery.

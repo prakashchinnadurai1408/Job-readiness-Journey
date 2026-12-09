@@ -102,7 +102,7 @@ def test_interview_rubric_contract(endpoint, candidate, catalogue, kind):
     submit_scores(client, candidate, catalogue, stage_id, "JD", 90)
     response = invoke(client, "WF-06", "interview.assign", candidate["journey"], {})
     data = {"stage_attempt_id": response.json()["stage_attempt_id"], "seq": 1,
-            "scenario_id": "synthetic", "score": 60, **rubric()}
+            "scenario_id": response.json()["interviews"][0]["scenario_id"], "score": 60, **rubric()}
     if kind == "missing-version":
         del data["rubric_version"]
     elif kind == "missing-dimension":

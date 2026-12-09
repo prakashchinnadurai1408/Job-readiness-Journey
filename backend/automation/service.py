@@ -14,9 +14,10 @@ from backend.app import rules
 from backend.app.schemas import JourneyState, GateDecision
 from db import schema_v1 as t
 from db.schema_v3 import automation_receipt
+from db.schema_v4 import recommendation_detail, interview_assignment
 
 
-def execute_atomic(db, request_id, request_hash, workflow_id, payload):
+def execute_atomic(db, request_id, request_hash, workflow_id, payload, generate=None):
     """Claim, effects and result commit together; conflicting claims wait then replay."""
     insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
     with db.begin():
@@ -34,7 +35,7 @@ def execute_atomic(db, request_id, request_hash, workflow_id, payload):
         status = 200
         try:
             with db.begin_nested():
-                response = AutomationService(db).execute(workflow_id, payload)
+                response = AutomationService(db, generate).execute(workflow_id, payload)
         except HTTPException as exc:
             status, response = exc.status_code, {"detail": exc.detail}
         except (ValueError, TypeError, InvalidOperation):
@@ -83,8 +84,9 @@ class AutomationService:
         "WF-14": {"workflow.failed"},
     }
 
-    def __init__(self, db):
+    def __init__(self, db, generate=None):
         self.db = db
+        self.generate = generate
         self.j = None
         self.cfg = rules.RulesConfig()
 
@@ -165,9 +167,25 @@ class AutomationService:
             maps[name] = {key: float(score(value)) for key, value in data[name].items()}
         key = self.add(t.psychometric_result, candidate_id=self.j["candidate_id"],
                       **maps, fit_score=score(data["fit_score"]), taken_at=t.now())
+        roles = self.db.execute(sa.select(t.role).where(t.role.c.active.is_(True)).order_by(
+            t.role.c.id)).mappings().all()
+        require(3 <= len(roles) <= 100, "Role catalogue must contain 3 to 100 active roles", 422)
+        require(self.generate is not None, "AI generation is not configured", 503)
+        result = self.generate("P1", {"traits": maps["traits"], "aptitude": maps["aptitude"],
+            "interests": sorted(maps["interests"]), "roles": [
+                {"role_id": str(role["id"]), "title": role["name"],
+                 "skills": self.role_skills(role["id"])} for role in roles]})
+        recommendations = result["output"]["roles"]
+        for rank, entry in enumerate(recommendations, 1):
+            recommendation_id = self.add(t.role_recommendation, psychometric_id=key,
+                role_id=identifier(entry["role_id"]), rank=rank,
+                fit_pct=entry["fit_pct"], rationale=entry["why"])
+            self.db.execute(recommendation_detail.insert().values(
+                recommendation_id=recommendation_id, run_id=identifier(result["run_id"]),
+                strengths=entry["strengths"], watchouts=entry["watchouts"]))
         self.transition("PSYCHOMETRIC_DONE")
         return {"status": "completed", "psychometric_id": str(key),
-                "role_recommendations": "pending"}
+                "run_id": result["run_id"], "role_recommendations": recommendations}
 
     def wf03(self, data, payload):
         self.keys(data, ("role_id",))
@@ -175,6 +193,15 @@ class AutomationService:
         role_id = identifier(data["role_id"])
         role = self.one(t.role, t.role.c.id == role_id)
         require(role["active"], "Role is inactive")
+        recommendation = self.db.execute(sa.select(t.role_recommendation).join(
+            t.psychometric_result,
+            t.role_recommendation.c.psychometric_id == t.psychometric_result.c.id).where(
+                t.psychometric_result.c.candidate_id == self.j["candidate_id"],
+                t.role_recommendation.c.role_id == role_id)).mappings().first()
+        require(recommendation is not None, "Choose a recommended role", 422)
+        self.db.execute(t.role_recommendation.update().where(
+            t.role_recommendation.c.psychometric_id == recommendation["psychometric_id"]).values(
+                selected=t.role_recommendation.c.id == recommendation["id"]))
         self.db.execute(t.journey.update().where(t.journey.c.id == self.j["id"]).values(
             target_role_id=role_id))
         self.j = dict(self.j, target_role_id=role_id)
@@ -222,9 +249,14 @@ class AutomationService:
         else:
             require(isinstance(data["scenario_id"], str) and 0 < len(data["scenario_id"]) <= 200,
                     "Invalid scenario_id", 422)
+            assignment = self.one(interview_assignment, sa.and_(
+                interview_assignment.c.stage_attempt_id == attempt_id,
+                interview_assignment.c.seq == data["seq"]))
+            require(assignment["scenario_id"] == data["scenario_id"], "Invalid interview assignment", 422)
             evidence = self.interview_evidence(data, value)
             interview_id = self.add(t.interview_attempt, stage_attempt_id=attempt_id, seq=data["seq"],
-                     scenario_id=data["scenario_id"], overall_score=value, submitted_at=t.now(),
+                     scenario_id=data["scenario_id"], script=assignment["script"],
+                     overall_score=value, submitted_at=t.now(),
                      rubric_version=data.get("rubric_version"), model_version=data.get("model_version"))
             for name, entry in evidence.items():
                 self.add(t.interview_dimension_score, interview_attempt_id=interview_id,
@@ -292,7 +324,39 @@ class AutomationService:
         require(self.j["state"] == "INTERVIEW_READY")
         self.transition("AI_INTERVIEW")
         key = self.attempt("INTERVIEW", 1)
-        return {"status": "assigned", "stage_attempt_id": str(key), "scenario_generation": "pending"}
+        return {"status": "assigned", "stage_attempt_id": str(key),
+                "interviews": self.assign_interviews(key)}
+
+    def role_skills(self, role_id):
+        return list(self.db.execute(sa.select(t.skill.c.name).join(
+            t.role_skill, t.role_skill.c.skill_id == t.skill.c.id).where(
+                t.role_skill.c.role_id == role_id).order_by(t.skill.c.id)).scalars())
+
+    def assign_interviews(self, attempt_id):
+        require(self.generate is not None, "AI generation is not configured", 503)
+        role = self.one(t.role, t.role.c.id == self.j["target_role_id"])
+        definitions = self.db.execute(sa.select(t.jd_assessment_def).where(
+            t.jd_assessment_def.c.role_id == role["id"]).order_by(
+                t.jd_assessment_def.c.seq)).mappings().all()
+        require(len(definitions) == 2, "Two role-specific JD definitions are required", 422)
+        scripts = self.db.execute(sa.select(interview_assignment.c.script).join(
+            t.stage_attempt, t.stage_attempt.c.id == interview_assignment.c.stage_attempt_id
+        ).where(t.stage_attempt.c.journey_id == self.j["id"]).order_by(
+            t.stage_attempt.c.cycle_no, interview_assignment.c.seq)).scalars().all()
+        previous = [q["question"] for script in scripts for q in script["questions"]]
+        assignments = []
+        for definition in definitions:
+            result = self.generate("P3", {
+                "role": f'{role["name"]}: {definition["title"]}',
+                "skills": self.role_skills(role["id"]), "previous_questions": list(previous)})
+            script = result["output"]
+            scenario = f'{result["run_id"]}:{definition["seq"]}'
+            self.add(interview_assignment, stage_attempt_id=attempt_id, seq=definition["seq"],
+                     scenario_id=scenario, run_id=identifier(result["run_id"]), script=script)
+            assignments.append({"seq": definition["seq"], "scenario_id": scenario,
+                                "run_id": result["run_id"], "script": script})
+            previous.extend(q["question"] for q in script["questions"])
+        return assignments
 
     def wf05(self, data, payload):
         return self.learning_assign(data, "A")
@@ -437,7 +501,10 @@ class AutomationService:
         self.db.execute(t.journey.update().where(t.journey.c.id == self.j["id"]).values(
             current_cycle=cycle))
         key = self.attempt(attempt["stage"], cycle)
-        return {"status": "assigned", "stage_attempt_id": str(key), "cycle": cycle}
+        result = {"status": "assigned", "stage_attempt_id": str(key), "cycle": cycle}
+        if attempt["stage"] == "INTERVIEW":
+            result["interviews"] = self.assign_interviews(key)
+        return result
 
     def wf10(self, data, payload):
         self.keys(data)
