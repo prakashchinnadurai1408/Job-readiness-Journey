@@ -533,12 +533,14 @@ class AutomationService:
         require(self.j["state"] in ("ROLE_FIT", "JOB_MATCHING"), "Role Fit required for jobs")
         if self.j["state"] == "ROLE_FIT":
             self.transition("JOB_MATCHING")
-        return {"status": "pending", "reason": "external_job_matching_not_implemented"}
+        from backend.automation.jobs import match
+        return match(self)
 
     def wf12(self, data, payload):
         self.keys(data)
         require(self.j["state"] == "JOB_MATCHING", "Job matching required before dispatch")
-        return {"status": "blocked", "reason": "external_delivery_not_implemented"}
+        from backend.automation.jobs import dispatch
+        return dispatch(self)
 
     def wf13(self, data, payload):
         self.keys(data)

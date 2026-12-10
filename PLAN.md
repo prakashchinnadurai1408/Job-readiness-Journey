@@ -21,8 +21,16 @@ Migration upgrade/downgrade and offline PostgreSQL SQL generation pass.
 Live PostgreSQL, external AI providers and n8n activation remain unverified.
 
 ## Phase 3 — Jobs and delivery
-- [ ] Implement ranked job matching and deduplicated weekly delivery.
-- [ ] Implement delivery engagement and nudges with configured providers.
+- [x] Implement deterministic catalogue ranking and deduplicated weekly in-app delivery records with regression coverage.
+- [ ] Add licensed job-feed ingestion and ranking for experience and candidate expectations.
+- [ ] Expose candidate-facing delivery retrieval and engagement tracking.
+- [ ] Implement external delivery and nudges with configured providers.
+
+Verified: full Python test suite passes with no new failures. Job regression tests
+cover weighted skills, role title and location ranking, cross-portal deduplication,
+unsafe URLs, state gates, replay protection, weekly limits and next-week delivery.
+Delivery currently persists in-app records only; no external messages are sent.
+Live PostgreSQL concurrency and connected-provider behavior remain unverified.
 
 ## Phase 4 — Governance and operations
 - [ ] Complete administrative configuration, access controls and operational reconciliation.

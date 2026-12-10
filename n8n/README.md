@@ -81,8 +81,8 @@ existing ID.
 | WF-08 | learning.assign | Assign track B; one delayed retry request |
 | WF-09 | learning.completed / retry.requested | Record progress or check retry eligibility |
 | WF-10 | readiness.requested | Compute snapshot |
-| WF-11 | jobs.requested | Role-fit gate; external matching pending |
-| WF-12 | dispatch.requested | External delivery blocked |
+| WF-11 | jobs.requested | Role-fit gate; deterministic top-ten catalogue matches |
+| WF-12 | dispatch.requested | Persist deduplicated weekly in-app delivery records |
 | WF-13 | nudge.requested | External nudges pending |
 | WF-14 | workflow.failed | Manual reconciliation required |
 
@@ -98,6 +98,16 @@ WF-14 sends only `workflow.failed`, null journey_id and empty data. It deliberat
 does not send error messages, stacks or execution payloads. Its receipt/event log
 is not a correlated failure audit: operators must reconcile failures manually.
 No external LMS, assessment, email or job provider is live.
+
+Job matching uses postings already ingested into `job_posting`; it does not fetch
+or verify feed licensing. Ranking weights role-skill coverage (50%), target-role
+ title (40%) and exact normalized candidate location (10%). Ties use posting UUID.
+Cross-portal duplicates share normalized company, title and location. WF-12
+rechecks current eligibility and records at most ten `in_app` deliveries per
+candidate per UTC Monday-based week. Repeated dispatch requests do not redeliver
+those postings during that week. These are database inbox records, not proof of
+email, WhatsApp or UI notification delivery. Experience and salary expectations,
+feed ingestion and engagement tracking remain unimplemented.
 
 ## Assessment evidence and targeted learning
 
