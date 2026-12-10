@@ -10,10 +10,13 @@ contracts. Live PostgreSQL, n8n activation and external providers remain unverif
 
 ## Phase 2 — AI journey integration
 - [x] Integrate role recommendations and interview generation with audited AI execution.
+- [x] Preserve durable signed-request uniqueness before billable generation; verify concurrent conflicting requests.
 
 Verified: full Python test suite passes with no new failures. Coverage includes
 recommendation provenance and selection, configurable JD gates, two JD-specific
 interviews, fresh retry questions, replay protection and durable provider failures.
+Concurrent identical and conflicting signed requests are rejected before a second
+provider execution; completed requests replay the original response.
 Migration upgrade/downgrade and offline PostgreSQL SQL generation pass.
 Live PostgreSQL, external AI providers and n8n activation remain unverified.
 

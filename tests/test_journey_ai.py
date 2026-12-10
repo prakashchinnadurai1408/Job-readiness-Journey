@@ -1,4 +1,6 @@
 """Phase 2 audited generation and canonical assignment contracts."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from uuid import UUID, uuid4
 
 import pytest
@@ -122,3 +124,60 @@ def test_provider_failure_is_durable_without_business_effects(endpoint, candidat
     assert after == before
     assert psychometric(client, candidate).status_code == 502
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("changed", [False, True], ids=["identical", "conflicting"])
+def test_signed_request_claim_precedes_billable_generation(
+        endpoint, candidate, monkeypatch, changed):
+    from db.schema_v2 import ai_request
+    from uuid import NAMESPACE_URL, uuid5
+
+    client, factory = endpoint
+    started, release = Event(), Event()
+    complete = client.ai_client.complete
+    calls = []
+
+    def blocking(*args, **kwargs):
+        calls.append(1)
+        started.set()
+        assert release.wait(10), "test did not release provider"
+        return complete(*args, **kwargs)
+
+    monkeypatch.setattr(client.ai_client, "complete", blocking)
+    request_id = str(uuid4())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(psychometric, client, candidate, request_id=request_id)
+        try:
+            assert started.wait(10), "provider did not start"
+            with factory() as db:
+                receipt = db.execute(sa.select(ai_request).where(
+                    ai_request.c.request_id == str(uuid5(
+                        NAMESPACE_URL, f"automation-request:{request_id}"))
+                )).mappings().one()
+                assert receipt["status_code"] is None
+                assert len(receipt["request_hash"]) == 64
+            if changed:
+                duplicate = pool.submit(
+                    invoke, client, "WF-02", "psychometric.submitted", candidate["journey"],
+                    {"traits": {"analysis": 50}, "aptitude": {"logic": 80},
+                     "interests": {"technology": 95}, "fit_score": 90},
+                    request_id=request_id).result(10)
+            else:
+                duplicate = pool.submit(
+                    psychometric, client, candidate, request_id=request_id).result(10)
+            assert duplicate.status_code == 409
+            if changed:
+                assert duplicate.json()["detail"] == "Request ID already used for different content"
+            else:
+                assert duplicate.headers["retry-after"] == "2"
+            assert len(calls) == 1
+        finally:
+            release.set()
+        result = first.result(10)
+    assert result.status_code == 200, result.text
+    replay = psychometric(client, candidate, request_id=request_id)
+    assert replay.status_code == 200
+    assert replay.json() == result.json()
+    assert len(calls) == 1
+    with factory() as db:
+        assert db.scalar(sa.select(sa.func.count()).select_from(schema.ai_run)) == 1

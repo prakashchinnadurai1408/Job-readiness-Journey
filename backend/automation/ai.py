@@ -16,6 +16,25 @@ class GenerationNeeded(Exception):
 
 
 def execute_integrated(factory, client_factory, request_id, request_hash, workflow, payload):
+    # Separate from input-derived generation keys and direct /ai request claims.
+    # This binding survives canonical rollback and spans every generation step.
+    key = str(uuid5(NAMESPACE_URL, f"automation-request:{request_id}"))
+    with factory() as receipt:
+        cached = claim(receipt, key, request_hash)
+        if cached is not None:
+            return cached
+        try:
+            result = _execute_owned(factory, client_factory, request_id, request_hash,
+                                    workflow, payload)
+        except HTTPException as exc:
+            finish(receipt, key, exc.status_code, {"detail": exc.detail})
+            raise
+        # Unexpected failures deliberately leave an unresolved, fail-closed claim.
+        finish(receipt, key, *result)
+        return result
+
+
+def _execute_owned(factory, client_factory, request_id, request_hash, workflow, payload):
     prepared = {}
 
     def generate(prompt, data):
