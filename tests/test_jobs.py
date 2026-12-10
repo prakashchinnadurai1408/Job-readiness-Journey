@@ -99,6 +99,31 @@ def test_distinct_c_skills_keep_weights_rankings_and_gaps(endpoint, candidate, j
         assert unrelated not in {str(row["job_id"]) for row in stored}
 
 
+def test_technical_titles_stay_distinct_in_matching_and_delivery(endpoint, candidate, jobs):
+    client, factory = endpoint
+    cpp = jobs(title="C++ Developer", company="Example Bank")
+    cpp_duplicate = jobs(title="  c++   DEVELOPER  ", company="EXAMPLE bank")
+    csharp = jobs(title="C# Developer", company="Example Bank")
+    csharp_duplicate = jobs(title=" c#\tdeveloper ", company="Example Bank")
+    expected = {min(cpp, cpp_duplicate), min(csharp, csharp_duplicate)}
+
+    response = invoke(client, "WF-11", "jobs.requested", candidate["journey"], {})
+    assert response.status_code == 200, response.text
+    assert {m["job_id"] for m in response.json()["matches"]} == expected
+    assert len(response.json()["matches"]) == 2
+
+    response = invoke(client, "WF-12", "dispatch.requested", candidate["journey"], {})
+    assert response.status_code == 200, response.text
+    assert len(response.json()["delivery_ids"]) == 2
+    with factory() as db:
+        delivered = db.execute(sa.select(t.job_match.c.job_id).join(
+            t.job_delivery, t.job_delivery.c.match_id == t.job_match.c.id)).scalars().all()
+        assert {str(job_id) for job_id in delivered} == expected
+    again = invoke(client, "WF-12", "dispatch.requested", candidate["journey"], {})
+    assert again.status_code == 200, again.text
+    assert again.json()["delivery_ids"] == []
+
+
 def test_weekly_cap_replay_and_next_week_delivery(endpoint, candidate, jobs, monkeypatch):
     client, factory = endpoint
     clock = [datetime(2026, 12, 7, 8, tzinfo=timezone.utc)]

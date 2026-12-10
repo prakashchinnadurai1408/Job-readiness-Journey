@@ -25,7 +25,7 @@ def normalized_skill(value):
 
 def identity(job):
     """Conservative cross-portal identity, independent of portal tracking URLs."""
-    return (normalized(job["company"]), normalized(job["title"]),
+    return (normalized(job["company"]), " ".join(job["title"].casefold().split()),
             normalized(job["location"]))
 
 
