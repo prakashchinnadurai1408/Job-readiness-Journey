@@ -64,6 +64,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
             <span>Roles & Skills</span>
           </a>
+          <a href="#llm-config" class="nav-link" data-page="llm-config" aria-label="Admin Journey LLM Config">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v4m0 10v4M3 12h4m10 0h4"></path><rect x="7" y="7" width="10" height="10" rx="2"></rect></svg>
+            <span>Journey LLM Config</span>
+          </a>
           <a href="#integrations" class="nav-link" data-page="integrations">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="2" width="7" height="7"></rect><path d="M16 8V5a2 2 0 0 0-2-2h-3"></path><rect x="15" y="14" width="7" height="7"></rect><path d="M8 16h3a2 2 0 0 1 2 2v3"></path></svg>
             <span>Integrations</span>
@@ -499,24 +503,17 @@
           </div>
         </header>
         <div class="vf-grid vf-grid-3" id="integrations-grid">
-          <!-- n8n Webhook Card -->
+          <!-- Database event processing information -->
           <article class="vf-card integration-card">
             <div class="integration-header">
               <div class="integration-icon" style="background:color-mix(in srgb, var(--vf-primary) 15%, transparent);color:var(--vf-primary);">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
               </div>
-              <span class="vf-badge vf-badge-success" id="n8n-status-badge">Not connected</span>
+              <span class="vf-badge">Server managed</span>
             </div>
-            <h3 class="integration-title">n8n Webhook</h3>
-            <p class="integration-desc">Connect to n8n for workflow automation and webhook integrations</p>
-            <div class="vf-field" style="margin-top:var(--vf-space-4);">
-              <label class="vf-label" for="n8n-webhook">Webhook URL</label>
-              <input type="url" class="vf-input" id="n8n-webhook" placeholder="https://your-n8n-instance.com/webhook/...">
-            </div>
-            <div style="margin-top:var(--vf-space-4);display:flex;gap:var(--vf-space-3);">
-              <button class="vf-btn" id="btn-test-webhook">Test Connection</button>
-              <button class="vf-btn vf-btn-ghost" id="btn-save-webhook">Save</button>
-            </div>
+            <h3 class="integration-title">Database event processing</h3>
+            <p class="integration-desc">Journey events are processed by the server from the database. Configure the primary AI provider and optional fallback in Journey LLM Config.</p>
+            <p class="vf-help">This page does not monitor worker health or event processing status. No webhook connection is required.</p>
           </article>
           <!-- LinkedIn Integration Card -->
           <article class="vf-card integration-card">
@@ -595,8 +592,72 @@
           </article>
         </div>
       </section>
+      <section id="page-llm-config" class="page" hidden aria-labelledby="llm-config-title">
+        <header class="page-header">
+          <div>
+            <h1 id="llm-config-title" class="page-title">Admin Journey LLM Config</h1>
+            <p class="page-subtitle">Manage AI providers for database-driven journey events.</p>
+          </div>
+        </header>
+        <form id="form-llm-config" class="llm-config" autocomplete="off">
+          <div class="vf-card llm-auth">
+            <h2>Admin access</h2>
+            <div class="vf-field">
+              <label class="vf-label" for="llm-admin-token">Admin token</label>
+              <input class="vf-input" id="llm-admin-token" type="password" autocomplete="off" spellcheck="false" required aria-describedby="llm-token-help">
+              <p class="vf-help" id="llm-token-help">Used only in memory for authenticated requests; never stored in browser storage. Clear it when finished.</p>
+            </div>
+            <div class="llm-actions">
+              <button class="vf-btn vf-btn-ghost" type="button" id="llm-load">Load saved configuration</button>
+              <button class="vf-btn vf-btn-ghost" type="button" id="llm-clear-token">Clear token</button>
+            </div>
+          </div>
+          <fieldset id="llm-settings" class="llm-settings">
+            <legend>Journey AI settings</legend>
+            <label class="llm-toggle" for="llm-enabled"><input type="checkbox" id="llm-enabled"> Enable journey AI processing</label>
+            <p class="vf-help" id="llm-credentials-help">Credential references must be environment variable names (for example, GEMINI_API_KEY), never actual provider secrets. The server resolves them.</p>
+            <div class="llm-provider-grid">
+              <fieldset class="vf-card llm-provider">
+                <legend>Primary provider</legend>
+                <div class="vf-field">
+                  <label class="vf-label" for="llm-primary-provider">Primary provider</label>
+                  <select class="vf-input" id="llm-primary-provider"><option value="gemini">Gemini</option><option value="claude">Claude</option></select>
+                </div>
+                <div class="vf-field">
+                  <label class="vf-label" for="llm-primary-model">Primary model</label>
+                  <input class="vf-input" id="llm-primary-model" type="text" required spellcheck="false">
+                </div>
+                <div class="vf-field">
+                  <label class="vf-label" for="llm-primary-ref">Primary credential reference</label>
+                  <input class="vf-input" id="llm-primary-ref" type="text" required pattern="[A-Za-z_][A-Za-z0-9_]*" spellcheck="false" aria-describedby="llm-credentials-help">
+                </div>
+              </fieldset>
+              <div class="vf-card llm-provider">
+                <label class="llm-toggle" for="llm-fallback-enabled"><input type="checkbox" id="llm-fallback-enabled" aria-controls="llm-fallback-fields"> Use optional fallback</label>
+                <fieldset id="llm-fallback-fields" disabled>
+                  <legend>Fallback provider</legend>
+                  <div class="vf-field">
+                    <label class="vf-label" for="llm-fallback-provider">Fallback provider</label>
+                    <select class="vf-input" id="llm-fallback-provider"><option value="gemini">Gemini</option><option value="claude">Claude</option></select>
+                  </div>
+                  <div class="vf-field">
+                    <label class="vf-label" for="llm-fallback-model">Fallback model</label>
+                    <input class="vf-input" id="llm-fallback-model" type="text" required spellcheck="false">
+                  </div>
+                  <div class="vf-field">
+                    <label class="vf-label" for="llm-fallback-ref">Fallback credential reference</label>
+                    <input class="vf-input" id="llm-fallback-ref" type="text" required pattern="[A-Za-z_][A-Za-z0-9_]*" spellcheck="false" aria-describedby="llm-credentials-help">
+                  </div>
+                </fieldset>
+              </div>
+            </div>
+          </fieldset>
+          <div class="llm-actions"><button class="vf-btn" id="llm-save" type="submit">Save configuration</button></div>
+          <p id="llm-status" class="vf-help" role="status" aria-live="polite" aria-atomic="true">Not loaded. Defaults shown here are not saved.</p>
+        </form>
+      </section>
     </main>
-  </div>
+    </div>
 
   <!-- Add Candidate Modal -->
   <div class="modal-overlay" id="modal-candidate" role="dialog" aria-modal="true" aria-labelledby="modal-candidate-title">
@@ -847,6 +908,8 @@
 
       navLinks.forEach(link => {
         link.classList.toggle('active', link.dataset.page === pageId);
+        if (link.dataset.page === pageId) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
       });
 
       state.currentPage = pageId;
@@ -1220,30 +1283,117 @@
       }
     }
 
-    async function loadIntegrations() {
-      // Load webhook URL from localStorage or backend
-      const webhookUrl = localStorage.getItem('n8n_webhook_url') || '';
-      const input = document.getElementById('n8n-webhook');
-      if (input) input.value = webhookUrl;
-      updateIntegrationStatus();
+    // Admin credentials stay in the password field / request scope only.
+    const llmField = id => document.getElementById(`llm-${id}`);
+    let llmBusy = false;
+
+    function llmFeedback(message, error = false) {
+      llmField('status').textContent = message;
+      llmField('status').className = error ? 'vf-error' : 'vf-help';
     }
 
-    function updateIntegrationStatus() {
-      const webhookUrl = document.getElementById('n8n-webhook')?.value || '';
-      const statusEl = document.getElementById('n8n-status');
-      const btnText = document.getElementById('n8n-connect-text');
-      if (statusEl && btnText) {
-        if (webhookUrl) {
-          statusEl.className = 'vf-badge vf-badge-success';
-          statusEl.textContent = 'Connected';
-          btnText.textContent = 'Manage';
-        } else {
-          statusEl.className = 'vf-badge vf-badge-muted';
-          statusEl.textContent = 'Not connected';
-          btnText.textContent = 'Connect';
+    function llmFallbackState() {
+      llmField('fallback-fields').disabled = !llmField('fallback-enabled').checked;
+    }
+
+    function llmProvider(prefix) {
+      return {
+        provider: llmField(`${prefix}-provider`).value,
+        model: llmField(`${prefix}-model`).value.trim(),
+        credential_ref: llmField(`${prefix}-ref`).value.trim()
+      };
+    }
+
+    function llmValidProvider(value) {
+      return value && ['gemini', 'claude'].includes(value.provider)
+        && typeof value.model === 'string' && typeof value.credential_ref === 'string'
+        && (value.credential_ref === '' || /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.credential_ref));
+    }
+
+    function llmApply(config) {
+      if (!config || typeof config.enabled !== 'boolean' || !llmValidProvider(config.primary)
+          || (config.fallback !== null && !llmValidProvider(config.fallback))) {
+        throw new Error('The server returned an invalid configuration. Nothing was loaded.');
+      }
+      llmField('enabled').checked = config.enabled;
+      for (const prefix of ['primary', 'fallback']) {
+        const provider = config[prefix] || {provider: 'gemini', model: '', credential_ref: ''};
+        llmField(`${prefix}-provider`).value = provider.provider;
+        llmField(`${prefix}-model`).value = provider.model;
+        llmField(`${prefix}-ref`).value = provider.credential_ref;
+      }
+      llmField('fallback-enabled').checked = config.fallback !== null;
+      llmFallbackState();
+    }
+
+    async function llmRequest(save = false) {
+      if (llmBusy) return;
+      if (!llmField('admin-token').value.trim()) {
+        llmFeedback('Enter an admin token before loading or saving.', true);
+        llmField('admin-token').focus();
+        return;
+      }
+      const config = save ? {
+        enabled: llmField('enabled').checked,
+        primary: llmProvider('primary'),
+        fallback: llmField('fallback-enabled').checked ? llmProvider('fallback') : null
+      } : null;
+      llmBusy = true;
+      const form = document.getElementById('form-llm-config');
+      form.setAttribute('aria-busy', 'true');
+      form.querySelectorAll('button').forEach(button => button.disabled = true);
+      llmField('settings').disabled = true;
+      llmField('admin-token').disabled = true;
+      llmFeedback(save ? 'Saving configuration…' : 'Loading configuration…');
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20000);
+      try {
+        const response = await fetch('/admin/journey/llm-config', {
+          method: save ? 'PUT' : 'GET',
+          headers: {
+            Authorization: `Bearer ${llmField('admin-token').value.trim()}`,
+            ...(save ? {'Content-Type': 'application/json'} : {})
+          },
+          ...(save ? {body: JSON.stringify(config)} : {}),
+          cache: 'no-store', redirect: 'error', signal: controller.signal
+        });
+        if (!response.ok) {
+          const message = [401, 403].includes(response.status)
+            ? 'Admin authorization failed. Check your token.'
+            : `Server request failed (HTTP ${response.status}).`;
+          throw new Error(message);
         }
+        if (!save) llmApply(await response.json());
+        llmFeedback(save ? 'Configuration saved successfully.' : 'Saved configuration loaded.');
+      } catch (error) {
+        const message = error.name === 'AbortError' ? 'Request timed out.'
+          : error instanceof TypeError ? 'Unable to reach the configuration server.' : error.message;
+        llmFeedback(`${message} ${save ? 'Save not confirmed; reload to verify server state.' : 'Configuration was not loaded.'}`, true);
+      } finally {
+        clearTimeout(timeout);
+        llmBusy = false;
+        form.setAttribute('aria-busy', 'false');
+        form.querySelectorAll('button').forEach(button => button.disabled = false);
+        llmField('settings').disabled = false;
+        llmField('admin-token').disabled = false;
+        llmFallbackState();
       }
     }
+
+    llmField('load').addEventListener('click', () => llmRequest());
+    llmField('fallback-enabled').addEventListener('change', llmFallbackState);
+    llmField('clear-token').addEventListener('click', () => {
+      llmField('admin-token').value = '';
+      llmFeedback('Admin token cleared from this page.');
+    });
+    document.getElementById('form-llm-config').addEventListener('submit', event => {
+      event.preventDefault();
+      llmRequest(true);
+    });
+    document.getElementById('form-llm-config').addEventListener('input', event => {
+      if (!llmBusy && event.target.id !== 'llm-admin-token') llmFeedback('Unsaved changes. Save to apply them.');
+    });
+    window.addEventListener('pagehide', () => { llmField('admin-token').value = ''; });
 
     // Modals
     function openModal(key) {

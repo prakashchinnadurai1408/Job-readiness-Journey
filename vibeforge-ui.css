@@ -661,6 +661,27 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.2; font-weight: var(--vf-font-weight-sem
   .modal { margin: var(--vf-space-4); max-height: calc(100vh - 32px); }
 }
 
+/* ===== Admin journey LLM configuration ===== */
+.llm-config { max-width: 960px; display: grid; gap: var(--vf-space-6); }
+.llm-auth, .llm-provider { padding: var(--vf-space-6); min-width: 0; }
+.llm-auth h2 { margin-bottom: var(--vf-space-4); }
+.llm-settings, #llm-fallback-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.llm-settings > legend { font-weight: 600; margin-bottom: var(--vf-space-4); }
+.llm-provider-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--vf-space-4); margin-top: var(--vf-space-4); }
+.llm-provider legend { font-weight: 600; }
+.llm-provider .vf-input { width: 100%; min-width: 0; }
+.llm-toggle { display: flex; align-items: center; gap: var(--vf-space-3); min-height: 44px; cursor: pointer; }
+.llm-toggle input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--vf-primary); }
+.llm-toggle input:focus-visible { outline: 2px solid var(--vf-primary); outline-offset: 3px; }
+.llm-actions { display: flex; gap: var(--vf-space-3); flex-wrap: wrap; }
+.llm-config [disabled] { cursor: not-allowed; opacity: 0.65; }
+#llm-status { overflow-wrap: anywhere; margin: 0; }
+@media (max-width: 768px) {
+  .llm-provider-grid { grid-template-columns: minmax(0, 1fr); }
+  .llm-auth, .llm-provider { padding: var(--vf-space-4); }
+  .llm-actions .vf-btn { width: 100%; white-space: normal; }
+}
+
 /* ===== Print ===== */
 @media print {
   .vf-sidebar, .vf-topbar, .modal-overlay, .vf-btn { display: none !important; }
