@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from backend.app.core import get_session_factory
 from db import schema_v1 as t
 
-router = APIRouter(prefix="/candidate/deliveries", tags=["candidate deliveries"])
+router = APIRouter(prefix="/candidate", tags=["candidate deliveries"])
 AUDIENCE = "candidate-delivery"
 MAX_TOKEN_SECONDS = 900
 
@@ -95,7 +95,7 @@ def _one(db, candidate_id: UUID, delivery_id: UUID):
     return dict(row)
 
 
-@router.get("")
+@router.get("/deliveries")
 def list_deliveries(candidate_id: UUID = Depends(candidate_identity),
                     limit: int = Query(20, ge=1, le=100),
                     offset: int = Query(0, ge=0, le=10000)):
@@ -106,13 +106,13 @@ def list_deliveries(candidate_id: UUID = Depends(candidate_identity),
         return {"items": [dict(row) for row in rows], "limit": limit, "offset": offset}
 
 
-@router.get("/{delivery_id}")
+@router.get("/deliveries/{delivery_id}")
 def get_delivery(delivery_id: UUID, candidate_id: UUID = Depends(candidate_identity)):
     with get_session_factory()() as db:
         return _one(db, candidate_id, delivery_id)
 
 
-@router.post("/{delivery_id}/{event}")
+@router.post("/deliveries/{delivery_id}/{event}")
 def track_delivery(delivery_id: UUID, event: Literal["opened", "clicked", "applied"],
                    candidate_id: UUID = Depends(candidate_identity)):
     # Ownership is part of the UPDATE predicate, not just a prior read. COALESCE
@@ -129,3 +129,9 @@ def track_delivery(delivery_id: UUID, event: Literal["opened", "clicked", "appli
             t.job_delivery.c.match_id.in_(owned_matches),
         ).values(**values))
         return _one(db, candidate_id, delivery_id)
+
+
+# Register after identity is defined; preferences injects rather than imports it.
+from backend.candidate.preferences import build_router
+
+router.include_router(build_router(candidate_identity))
