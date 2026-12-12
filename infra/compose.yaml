@@ -1,48 +1,5 @@
 name: job-readiness-journey
 
-x-n8n-environment: &n8n-environment
-  DB_TYPE: postgresdb
-  DB_POSTGRESDB_HOST: postgres
-  DB_POSTGRESDB_PORT: "5432"
-  DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-journey}
-  DB_POSTGRESDB_USER: ${POSTGRES_USER:-journey}
-  DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-  EXECUTIONS_MODE: queue
-  QUEUE_BULL_REDIS_HOST: redis
-  QUEUE_BULL_REDIS_PORT: "6379"
-  QUEUE_BULL_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
-  N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
-  N8N_HOST: ${N8N_HOST:-localhost}
-  N8N_PORT: "5678"
-  N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
-  WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
-  # Local HTTP only; enable secure cookies behind HTTPS outside localhost.
-  N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
-  N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
-  N8N_DIAGNOSTICS_ENABLED: "false"
-  N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
-  QUEUE_HEALTH_CHECK_ACTIVE: "true"
-  NODE_FUNCTION_ALLOW_BUILTIN: crypto
-  BACKEND_URL: http://backend:8000
-  API_TOKEN_SECRET: ${API_TOKEN_SECRET:?Set API_TOKEN_SECRET in .env}
-  WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Set WEBHOOK_SECRET in .env}
-
-x-n8n: &n8n
-  image: n8nio/n8n:1.123.1
-  restart: unless-stopped
-  environment: *n8n-environment
-  depends_on:
-    postgres:
-      condition: service_healthy
-    redis:
-      condition: service_healthy
-  healthcheck:
-    test: [CMD, node, -e, "require('http').get('http://127.0.0.1:5678/healthz', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
-    interval: 15s
-    timeout: 5s
-    retries: 10
-    start_period: 60s
-
 services:
   postgres:
     image: pgvector/pgvector:0.8.1-pg15
@@ -59,50 +16,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
-
-  redis:
-    image: redis:7.4.2-alpine
-    restart: unless-stopped
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
-    command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-  n8n:
-    <<: *n8n
-    command: [start]
-    ports:
-      - "127.0.0.1:5678:5678"
-    volumes:
-      - n8n_data:/home/node/.n8n
-
-  n8n-worker-1:
-    <<: *n8n
-    command: [worker, --concurrency=5]
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      n8n:
-        condition: service_healthy
-
-  n8n-worker-2:
-    <<: *n8n
-    command: [worker, --concurrency=5]
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      n8n:
-        condition: service_healthy
 
   minio:
     image: minio/minio:RELEASE.2025-04-22T22-12-26Z
@@ -147,6 +60,7 @@ services:
       start_period: 120s
 
   backend:
+    image: job-readiness-backend:local
     build:
       context: ..
       dockerfile: backend/Dockerfile
@@ -155,14 +69,10 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set SQLAlchemy DATABASE_URL in .env}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
-      AI_MODE: ${AI_MODE:-disabled}
-      AI_MODEL: ${AI_MODEL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      API_TOKEN_SECRET: ${API_TOKEN_SECRET:?Set API_TOKEN_SECRET in .env}
-      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Set WEBHOOK_SECRET in .env}
-      REDIS_HOST: redis
-      REDIS_PORT: "6379"
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?Set ADMIN_API_TOKEN in .env}
+      EVENT_PUBLISH_TOKEN: ${EVENT_PUBLISH_TOKEN:?Set EVENT_PUBLISH_TOKEN in .env}
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
@@ -180,9 +90,26 @@ services:
       retries: 10
       start_period: 30s
 
+  event-worker:
+    image: job-readiness-backend:local
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: [python, -m, backend.events.worker]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set SQLAlchemy DATABASE_URL in .env}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The shared backend image probes HTTP; the worker has no HTTP listener.
+    healthcheck:
+      disable: true
+
 volumes:
   postgres_data:
-  redis_data:
-  n8n_data:
   minio_data:
   metabase_data:
