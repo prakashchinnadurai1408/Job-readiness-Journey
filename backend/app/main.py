@@ -8,6 +8,7 @@ from backend.app.api import router as api_router
 from backend.ai.api import router as ai_router
 from backend.automation.api import router as automation_router
 from backend.candidate.api import router as candidate_router
+from backend.jobs.api import router as jobs_router
 from backend.app.core import init_db
 from backend.app.config import get_settings
 
@@ -44,6 +45,7 @@ app.include_router(api_router)
 app.include_router(ai_router)
 app.include_router(automation_router)
 app.include_router(candidate_router)
+app.include_router(jobs_router)
 
 
 @app.get("/health")
