@@ -11,7 +11,9 @@ from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, ValidationError
 
-from backend.ai.client import ClaudeClient
+from sqlalchemy.exc import SQLAlchemyError
+
+from backend.ai.configuration import configured_client
 from backend.ai.contracts import Contract
 from backend.ai.idempotency import claim, finish
 from backend.ai.registry import get_prompt
@@ -28,12 +30,11 @@ class AIRequest(Contract):
 
 
 def get_ai_client():
-    if os.getenv("AI_MODE", "disabled") != "claude":
-        raise HTTPException(503, "AI provider disabled; use dependency overrides for offline mocks")
     try:
-        return ClaudeClient(os.getenv("ANTHROPIC_API_KEY", ""), os.getenv("AI_MODEL", ""))
-    except ValueError:
-        raise HTTPException(503, "AI provider configuration incomplete") from None
+        with get_session_factory()() as db:
+            return configured_client(db)
+    except (ValueError, SQLAlchemyError):
+        raise HTTPException(503, "AI provider configuration unavailable or disabled") from None
 
 
 async def signed_payload(request: Request) -> AIRequest:
