@@ -27,6 +27,17 @@ class Client(Protocol):
     def complete(self, prompt: Prompt, data: dict, retry: bool = False) -> Completion: ...
 
 
+def _valid_tokens(values):
+    # Audit columns are signed SQL INTEGERs (including on PostgreSQL).
+    return all(type(n) is int and 0 <= n <= 2_147_483_647 for n in values)
+
+
+def _valid_model(model):
+    # Provider metadata is untrusted too; never store arbitrary response text here.
+    return isinstance(model, str) and re.fullmatch(
+        r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", model) is not None
+
+
 class ClaudeClient:
     def __init__(self, api_key: str, model: str, transport=None):
         if not api_key or not model:
@@ -40,7 +51,8 @@ class ClaudeClient:
         if retry:
             system += "\nThe previous response failed validation. Recheck every constraint."
         try:
-            with httpx.Client(timeout=60, transport=self.transport) as client:
+            with httpx.Client(timeout=60, transport=self.transport,
+                              follow_redirects=False) as client:
                 response = client.post(
                     "https://api.anthropic.com/v1/messages",
                     headers={"x-api-key": self.api_key, "anthropic-version": "2023-06-01"},
@@ -51,16 +63,16 @@ class ClaudeClient:
                 body = response.json()
             usage = body["usage"]
             tokens = (usage["input_tokens"], usage["output_tokens"])
-            if any(type(n) is not int or n < 0 for n in tokens):
+            if not _valid_tokens(tokens):
                 raise ValueError("Invalid token usage")
             model = body["model"]
-            if not isinstance(model, str) or not model:
+            if not _valid_model(model):
                 raise ValueError("Invalid model")
             text = "".join(block["text"] for block in body["content"] if block["type"] == "text")
             if body.get("stop_reason") != "end_turn":
                 text = ""  # Refusals/truncation must never be accepted as complete output.
             return Completion(text, model, *tokens)
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
             raise ProviderError("AI provider request failed") from None
 
 
@@ -104,14 +116,14 @@ class GeminiClient:
                 raise ValueError("Invalid response")
             usage = body["usageMetadata"]
             tokens = (usage["promptTokenCount"], usage["candidatesTokenCount"])
-            if any(type(n) is not int or n < 0 for n in tokens):
+            if not _valid_tokens(tokens):
                 raise ValueError("Invalid token usage")
             for name in ("totalTokenCount", "thoughtsTokenCount",
                          "cachedContentTokenCount", "toolUsePromptTokenCount"):
-                if name in usage and (type(usage[name]) is not int or usage[name] < 0):
+                if name in usage and not _valid_tokens((usage[name],)):
                     raise ValueError("Invalid token usage")
             model = body["modelVersion"]
-            if not isinstance(model, str) or not model.strip():
+            if not _valid_model(model):
                 raise ValueError("Invalid model")
             candidates = body["candidates"]
             if not isinstance(candidates, list) or len(candidates) != 1:

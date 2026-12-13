@@ -77,7 +77,7 @@ def test_zero_usage_is_valid(body):
 @pytest.mark.parametrize("field", ["promptTokenCount", "candidatesTokenCount",
                                    "totalTokenCount", "thoughtsTokenCount",
                                    "cachedContentTokenCount", "toolUsePromptTokenCount"])
-@pytest.mark.parametrize("value", [-1, True, False, 1.5, "20", None, [], {}])
+@pytest.mark.parametrize("value", [-1, True, False, 1.5, "20", None, [], {}, 2**31])
 def test_token_usage_requires_nonnegative_integers(body, field, value):
     body["usageMetadata"][field] = value
     with pytest.raises(ProviderError, match="^AI provider request failed$"):
@@ -215,3 +215,16 @@ def test_truncated_response_can_be_explicitly_retried(body):
     assert client.complete(get_prompt("P5"), {}, retry=True).text == '{"summary":"Practice"}'
     assert len(calls) == 2
     assert "previous response failed validation" in calls[1]["systemInstruction"]["parts"][0]["text"]
+
+
+@pytest.mark.parametrize("model", ["private provider payload", "x" * 129,
+                                    "gemini-test\n", {"secret": "value"}])
+def test_untrusted_model_metadata_is_rejected(body, model):
+    body["modelVersion"] = model
+    with pytest.raises(ProviderError, match="^AI provider request failed$"):
+        complete(body)
+
+
+def test_largest_sql_integer_usage_is_valid(body):
+    body["usageMetadata"] = {"promptTokenCount": 2**31 - 1, "candidatesTokenCount": 0}
+    assert complete(body).input_tokens == 2**31 - 1
