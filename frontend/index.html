@@ -1294,6 +1294,7 @@
 
     function llmFallbackState() {
       llmField('fallback-fields').disabled = !llmField('fallback-enabled').checked;
+      llmField('fallback-ref').value = llmCredentialRef(llmField('fallback-provider').value) || '';
     }
 
     function llmCredentialRef(provider) {
@@ -1319,6 +1320,7 @@
 
     function llmApply(config) {
       if (!config || typeof config.enabled !== 'boolean' || !llmValidProvider(config.primary)
+          || config.primary.provider !== 'gemini'
           || (config.fallback !== null && !llmValidProvider(config.fallback))) {
         throw new Error('The server returned an invalid configuration. Nothing was loaded.');
       }
@@ -1389,6 +1391,7 @@
 
     llmField('load').addEventListener('click', () => llmRequest());
     llmField('fallback-enabled').addEventListener('change', llmFallbackState);
+    llmField('fallback-provider').addEventListener('change', llmFallbackState);
     llmField('clear-token').addEventListener('click', () => {
       llmField('admin-token').value = '';
       llmFeedback('Admin token cleared from this page.');
