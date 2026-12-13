@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from backend.ai import admin, api
-from backend.ai.client import ClaudeClient, GeminiClient, MockClient, ProviderError
+from backend.ai.client import ClaudeClient, Completion, GeminiClient, MockClient, ProviderError
 from backend.ai.configuration import (
     ClientChain, LLMConfig, configured_client, load_config, save_config,
 )
@@ -207,3 +207,47 @@ def test_migration_upgrade_and_downgrade():
             migration.downgrade()
             assert "journey_llm_config" not in sa.inspect(connection).get_table_names()
     engine.dispose()
+
+
+@pytest.mark.parametrize("primary_invalid", [False, True])
+def test_failed_model_metadata_is_not_persisted(setup, primary_invalid):
+    _, factory = setup
+
+    class UntrustedClient:
+        model = "gemini-test"
+
+        def complete(self, *args, **kwargs):
+            if primary_invalid:
+                return Completion("private raw output", "private-model-secret", 10, 20)
+            raise ProviderError("private transport details")
+
+    with factory() as db:
+        result = AIService(db, ClientChain(UntrustedClient(), MockClient([OUTPUT]))).execute(
+            "P5", DATA)
+        rows = db.execute(sa.select(ai_run)).all()
+        assert len(rows) == len(result["run_ids"]) == (3 if primary_invalid else 2)
+        assert all(row.model == "gemini-test" for row in rows[:-1])
+        assert "private" not in str(rows)
+        assert rows[-2].output["route"] == "fallback"
+        assert rows[0].input_tokens == (10 if primary_invalid else 0)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("model", "private provider payload\nsecret"), ("model", "x" * 129),
+    ("input_tokens", 2**31), ("output_tokens", 2**31),
+])
+def test_claude_malformed_metadata_is_sanitized(field, value):
+    import httpx
+    from backend.ai.registry import get_prompt
+
+    body = {"model": "claude-test", "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": json.dumps(OUTPUT)}],
+            "usage": {"input_tokens": 10, "output_tokens": 20}}
+    if field == "model":
+        body[field] = value
+    else:
+        body["usage"][field] = value
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=body))
+    client = ClaudeClient("test-only", "claude-test", transport)
+    with pytest.raises(ProviderError, match="^AI provider request failed$"):
+        client.complete(get_prompt("P5"), DATA)

@@ -54,7 +54,8 @@ class AIService:
                     "error": error, "attempt": attempt + 1, "route": route}
                 self.db.execute(ai_run.insert().values(
                     id=run_id, workflow=workflow, prompt_id=prompt.id,
-                    prompt_version=prompt.version, model=result.model if result else client.model,
+                    prompt_version=prompt.version,
+                    model=result.model if error is None else client.model,
                     input_hash=input_hash, output=audit,
                     latency_ms=max(0, round((perf_counter() - started) * 1000)),
                     input_tokens=result.input_tokens if result else 0,
