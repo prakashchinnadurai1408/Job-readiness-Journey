@@ -8,6 +8,7 @@ from backend.app.api import router as api_router
 from backend.ai.api import router as ai_router
 from backend.ai.admin import router as llm_admin_router
 from backend.events.api import router as events_router
+from backend.events.admin import router as event_admin_router
 from backend.automation.api import router as automation_router
 from backend.candidate.api import router as candidate_router
 from backend.jobs.api import router as jobs_router
@@ -47,6 +48,7 @@ app.include_router(api_router)
 app.include_router(ai_router)
 app.include_router(llm_admin_router)
 app.include_router(events_router)
+app.include_router(event_admin_router)
 app.include_router(automation_router)
 app.include_router(candidate_router)
 app.include_router(jobs_router)

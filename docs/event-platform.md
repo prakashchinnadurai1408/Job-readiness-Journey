@@ -140,6 +140,39 @@ requests merely to unblock processing. Where completion cannot be established,
 keep the claim blocked and escalate; there is no automatic retry or documented
 force-retry command. Record the evidence and approved resolution in the incident.
 
+### Admin triage and receipt-based resolution
+
+Use `ADMIN_API_TOKEN` (not the publisher token) for these operator endpoints:
+
+- `GET /admin/journey/events?status=reconciliation&limit=20&offset=0` lists
+  event IDs, statuses and timestamps. Status is optional; limit is 1–100 and
+  offset is 0–10000. Ordering is oldest first with an ID tie-breaker. Queue
+  results deliberately omit payloads, payload hashes and outcomes.
+- `POST /admin/journey/events/{id}/reconcile` accepts only
+  `{"incident_reference":"INC-123"}` (maximum request size 4096 bytes).
+  Pause affected processing and record the investigation in that incident first.
+
+Resolution is allowed only for `processing` or `reconciliation` events. The
+server verifies stored payload integrity and matches the original request hash
+against completed canonical automation and/or outer integrated-execution
+receipts. At least one completed receipt is required; conflicting hashes,
+invalid receipts or disagreeing completed results return 409 without changing
+state. An unfinished outer claim does not prevent recovery from a completed
+canonical receipt. Provider billing evidence alone is not a completed receipt.
+
+The stored receipt supplies the outcome and terminal status; operators cannot
+supply or override either. Resolution and an `event.reconciled` audit entry
+(including the incident reference and previous status) commit atomically. The
+shared-token actor is recorded as `admin-api`, not an individually authenticated
+operator: retain operator identity and approval evidence in the incident system.
+Successful responses use `Cache-Control: no-store`. Repeating resolution of a
+terminal event returns 409. Database failures return 503 and roll back resolution.
+
+These endpoints never execute workflows, call providers, reset claims or retry
+work. Without sufficient evidence the event stays blocked. Existing receipt and
+claim records are retained unchanged for replay protection. This facility does
+not replace organization-wide RBAC, immutable audit storage or release approval.
+
 Back up events, claims, results, and AI audit/configuration records consistently.
 Deleting idempotency records removes replay protection. `make down` preserves
 volumes; do not use volume deletion as a recovery technique. When replacing an
