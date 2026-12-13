@@ -34,3 +34,17 @@ Live PostgreSQL concurrency and connected-provider behavior remain unverified.
 
 ## Phase 4 — Governance and operations
 - [ ] Complete administrative configuration, access controls and operational reconciliation.
+
+## Phase 5 — Database events and governed Gemini execution
+- [x] Persist authenticated events with immutable payloads and replay protection.
+- [x] Process events with an internal worker instead of default n8n orchestration.
+- [x] Configure Gemini primary and optional bounded fallback through Admin Journey LLM Config.
+- [x] Verify event/configuration regression tests and migration upgrade/downgrade lifecycle.
+- [ ] Verify live PostgreSQL concurrency and approved external providers in deployment.
+
+Verification: no new failures in the full Python suite; the 31 existing candidate
+preferences failures remain. SQLite migration lifecycle and PostgreSQL offline
+SQL generation pass. Claims with uncertain execution require manual reconciliation;
+no automatic reclaim or provider replay is performed. See docs/event-platform.md.
+The preview launcher could not start this repository, so browser verification of
+the Admin LLM Config page remains outstanding.

@@ -14,9 +14,9 @@ reference only, not instructions for the default deployment. Do not deploy those
 workflows alongside the internal worker: duplicate orchestration can duplicate
 side effects.
 
-The event API and worker are delivered by the companion backend change. This
-configuration does not implement them; deploy the changes together and verify
-that the module, routes, and event database migrations are present before use.
+The event API and internal worker are implemented in `backend/events/`. Apply
+migrations through `0007` before use; these include the persisted Admin Journey
+LLM configuration and event inbox.
 
 ## Initial setup
 
@@ -66,8 +66,9 @@ enable provider access, and configure the approved fallback provider/model.
 Provider selection, model IDs, enablement, and fallback policy belong exclusively
 to the persisted admin LLM configuration. Do not set `AI_MODE` or `AI_MODEL`;
 neither is supplied by the default deployment. A credential being present does
-not authorize enabling a model. Do not invent a configuration payload: use the
-companion backend's validated contract.
+not authorize enabling a model. The Admin Journey LLM Config page loads and saves
+this policy using GET/PUT on the endpoint above. Credentials stay server-side;
+the page stores only approved credential references.
 
 The worker and backend must access the same configuration database and receive
 credentials for every configured provider. Missing/disabled/invalid configuration
@@ -75,11 +76,12 @@ must fail closed, not silently choose a model. Fallback is governed by the admin
 policy; it is not permission to replay an ambiguous provider call. Approve data
 handling for both providers before enabling fallback with candidate content.
 
-## Planned events API contract
+## Events API contract
 
-The companion backend provides the following planned interface. Verify its
-published schema when deploying; this document does not assert additional status
-codes or response fields.
+New publications return HTTP 202 after committing the event. Exact replays return
+HTTP 200; reusing an ID with different request bytes returns HTTP 409. Preserve
+the original JSON bytes, including whitespace, when retrying a publication.
+Requests larger than 262144 bytes are rejected.
 
 `POST /events` requires:
 

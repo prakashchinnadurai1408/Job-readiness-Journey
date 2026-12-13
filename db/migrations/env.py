@@ -14,13 +14,16 @@ from db.schema_v2 import metadata as metadata_v2
 from db.schema_v3 import metadata as metadata_v3
 from db.schema_v4 import metadata as metadata_v4
 from db.schema_v5 import metadata as metadata_v5
+from db.schema_v6 import metadata as metadata_v6
+from db.schema_v7 import metadata as metadata_v7
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = [metadata, metadata_v2, metadata_v3, metadata_v4, metadata_v5]
+target_metadata = [metadata, metadata_v2, metadata_v3, metadata_v4, metadata_v5,
+                   metadata_v6, metadata_v7]
 
 # Never use a checked-in database credential, including for offline SQL.
 url = os.environ.get("DATABASE_URL") or config.get_main_option("sqlalchemy.url")
