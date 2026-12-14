@@ -1,5 +1,30 @@
 # Remaining feature delivery
 
+## 14 December 2026 — Integrated candidate journey
+
+- [x] Restore full application startup and replace incompatible legacy services with canonical read/administration models.
+- [x] Secure administration and add revocable candidate/staff sessions and institution-scoped staff analytics.
+- [x] Deliver candidate and administrator workspaces from the backend image.
+- [x] Add resumable timed assessment sessions, private answer keys, fresh JD questions, skill scoring and learning quizzes.
+- [x] Connect text interview capture/consent to audited rubric scoring and feedback.
+- [x] Add trait-matrix fit inputs, JD context, interview-gap learning mapping, weekly cadence/due dates, readiness narratives and PDF summaries/certificates.
+- [x] Chain durable downstream events; schedule retries, weekly jobs and in-app nudges; audit state changes and require reviewed mentor release.
+- [x] Apply job freshness, experience, location, salary and employment eligibility; preserve external rank selections at dispatch.
+- [x] Provision signed assessment/interview/LMS callbacks, assignment polling, semantic-ranking context/callbacks and licensed normalized-feed adapters.
+- [x] Add migration 0008 with database-enforced append-only decision audit and update existing fixture coverage.
+- [ ] Apply migrations and configure approved production content/providers in the intended deployment.
+- [ ] Complete external messaging, graphical/scheduled BI reports, bias/human-review operations, privacy/retention controls and production performance/UAT evidence.
+
+Integration scope: the user requested **API provision for now**, without live
+provider connections. See [journey delivery and API contracts](docs/journey-delivery.md).
+Verification: **518 Python tests passed**; changed Python files passed Ruff and
+Black, static frontend files passed ESLint/Prettier, and Compose configuration
+validated with synthetic local settings. Local browser smoke checks confirmed the
+candidate sign-in page, authenticated administrator dashboard and threshold form.
+No live deployment or external provider connection was performed.
+The historical phases below describe earlier component delivery, not current
+end-to-end production verification.
+
 ## Phase 1 — Assessment evidence and targeted learning
 - [x] Capture validated JD skill scores and interview rubric evidence in canonical tables.
 - [x] Allocate learning to weakest measured skills with deterministic ordering and exact target hours.
@@ -22,9 +47,10 @@ Live PostgreSQL, external AI providers and n8n activation remain unverified.
 
 ## Phase 3 — Jobs and delivery
 - [x] Implement deterministic catalogue ranking and deduplicated weekly in-app delivery records with regression coverage.
-- [ ] Add licensed job-feed ingestion and ranking for experience and candidate expectations.
-- [ ] Expose candidate-facing delivery retrieval and engagement tracking.
-- [ ] Implement external delivery and nudges with configured providers.
+- [x] Provision licensed job-feed ingestion/adapters and ranking for experience and candidate expectations.
+- [x] Expose candidate-facing delivery retrieval and engagement tracking.
+- [x] Implement in-app stalled-user nudges.
+- [ ] Connect approved external messaging providers and verify delivery outcomes.
 
 Verified: full Python test suite passes with no new failures. Job regression tests
 cover weighted skills, role title and location ranking, cross-portal deduplication,
@@ -33,7 +59,8 @@ Delivery currently persists in-app records only; no external messages are sent.
 Live PostgreSQL concurrency and connected-provider behavior remain unverified.
 
 ## Phase 4 — Governance and operations
-- [ ] Complete administrative configuration, access controls and operational reconciliation.
+- [x] Deliver administrative configuration, application access controls and receipt-based reconciliation APIs.
+- [ ] Verify production authorization/privacy/operations controls in deployment.
 
 ## Phase 5 — Database events and governed Gemini execution
 - [x] Persist authenticated events with immutable payloads and replay protection.

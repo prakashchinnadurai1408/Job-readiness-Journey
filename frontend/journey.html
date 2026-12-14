@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Your Job Readiness Journey</title>
+    <link rel="stylesheet" href="/assets/journey.css" />
+    <script src="/assets/journey.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <a href="/" class="brand">Job Readiness <span>Journey</span></a>
+      <nav aria-label="Main navigation" id="navigation" hidden>
+        <button data-page="home">Overview</button
+        ><button data-page="learning">Learning</button
+        ><button data-page="interviews">Interviews</button
+        ><button data-page="jobs">Jobs</button
+        ><button data-page="preferences">Preferences</button
+        ><button id="logout">Sign out</button>
+      </nav>
+    </header>
+    <main>
+      <div id="message" role="status" aria-live="polite"></div>
+      <section id="login" class="card narrow">
+        <p class="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p>
+        <h1>Build your path to job ready.</h1>
+        <p>
+          Assess your strengths, develop your skills, and find roles that fit.
+        </p>
+        <form id="login-form">
+          <label
+            >Email<input
+              name="email"
+              type="email"
+              autocomplete="username"
+              required /></label
+          ><label
+            >Password<input
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required /></label
+          ><button class="primary">Sign in</button>
+        </form>
+        <p class="muted">
+          Your institution provides your account. Contact your administrator if
+          you need access.
+        </p>
+        <a href="/admin">Administration</a>
+      </section>
+      <section id="workspace" hidden>
+        <div class="toolbar">
+          <div>
+            <p class="eyebrow">YOUR READINESS JOURNEY</p>
+            <h1 id="page-title">Overview</h1>
+          </div>
+          <button id="refresh">Refresh progress</button>
+        </div>
+        <div id="content" aria-live="polite"></div>
+      </section>
+    </main>
+    <footer>One step closer to your next opportunity.</footer>
+  </body>
+</html>

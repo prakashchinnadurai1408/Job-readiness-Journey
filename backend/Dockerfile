@@ -18,6 +18,7 @@ COPY --chown=app:app backend/ ./backend/
 # never enter the image. These inputs are owned by the backend implementation.
 COPY --chown=app:app alembic.ini ./alembic.ini
 COPY --chown=app:app db/ ./db/
+COPY --chown=app:app frontend/ ./frontend/
 
 USER app
 EXPOSE 8000

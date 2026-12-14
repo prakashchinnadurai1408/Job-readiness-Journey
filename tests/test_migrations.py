@@ -1,4 +1,5 @@
 """Exercise the actual Alembic revision, not just metadata creation."""
+
 from io import StringIO
 
 import sqlalchemy as sa
@@ -13,6 +14,7 @@ from db.schema_v4 import metadata as metadata_v4
 from db.schema_v5 import metadata as metadata_v5
 from db.schema_v6 import metadata as metadata_v6
 from db.schema_v7 import metadata as metadata_v7
+from db.schema_v8 import metadata as metadata_v8
 from db.views_v1 import VIEW_DEFINITIONS
 
 
@@ -25,8 +27,22 @@ def test_upgrade_seed_downgrade_and_reupgrade(tmp_path, monkeypatch):
     try:
         with engine.begin() as connection:
             inspector = sa.inspect(connection)
-            assert set(inspector.get_table_names()) == set(metadata.tables) | set(metadata_v2.tables) | set(metadata_v3.tables) | set(metadata_v4.tables) | set(metadata_v5.tables) | set(metadata_v6.tables) | set(metadata_v7.tables) | {"alembic_version"}
-            assert set(inspector.get_view_names()) == {name for name, _ in VIEW_DEFINITIONS}
+            assert set(inspector.get_table_names()) == set(metadata.tables) | set(
+                metadata_v2.tables
+            ) | set(metadata_v3.tables) | set(metadata_v4.tables) | set(
+                metadata_v5.tables
+            ) | set(
+                metadata_v6.tables
+            ) | set(
+                metadata_v7.tables
+            ) | set(
+                metadata_v8.tables
+            ) | {
+                "alembic_version"
+            }
+            assert set(inspector.get_view_names()) == {
+                name for name, _ in VIEW_DEFINITIONS
+            }
             connection.exec_driver_sql("PRAGMA foreign_keys = ON")
             seed(connection)
             seed(connection)
@@ -55,13 +71,35 @@ def test_postgresql_offline_upgrade_and_downgrade(monkeypatch):
     assert "VECTOR(1024)" in sql
     assert "USING hnsw" in sql
     assert "CREATE TYPE journey_state" in sql
-    assert sql.count("CREATE TABLE ") == len(metadata.tables) + len(metadata_v2.tables) + len(metadata_v3.tables) + len(metadata_v4.tables) + len(metadata_v5.tables) + len(metadata_v6.tables) + len(metadata_v7.tables) + 1
+    assert (
+        sql.count("CREATE TABLE ")
+        == len(metadata.tables)
+        + len(metadata_v2.tables)
+        + len(metadata_v3.tables)
+        + len(metadata_v4.tables)
+        + len(metadata_v5.tables)
+        + len(metadata_v6.tables)
+        + len(metadata_v7.tables)
+        + len(metadata_v8.tables)
+        + 1
+    )
     assert sql.count("CREATE VIEW ") == 6
     output.seek(0)
     output.truncate(0)
-    command.downgrade(config, "0007:base", sql=True)
+    command.downgrade(config, "0008:base", sql=True)
     sql = output.getvalue()
     assert sql.count("DROP VIEW IF EXISTS ") == 6
-    assert sql.count("DROP TABLE ") == len(metadata.tables) + len(metadata_v2.tables) + len(metadata_v3.tables) + len(metadata_v4.tables) + len(metadata_v5.tables) + len(metadata_v6.tables) + len(metadata_v7.tables) + 1
+    assert (
+        sql.count("DROP TABLE ")
+        == len(metadata.tables)
+        + len(metadata_v2.tables)
+        + len(metadata_v3.tables)
+        + len(metadata_v4.tables)
+        + len(metadata_v5.tables)
+        + len(metadata_v6.tables)
+        + len(metadata_v7.tables)
+        + len(metadata_v8.tables)
+        + 1
+    )
     assert "DROP TYPE journey_state" in sql
     assert "DROP EXTENSION" not in sql

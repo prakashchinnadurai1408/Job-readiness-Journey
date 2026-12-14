@@ -1,9 +1,8 @@
 """Core configuration and dependencies for Job Readiness Journey (F3)."""
 
-from contextlib import contextmanager
 from typing import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.config import get_settings
@@ -30,7 +29,6 @@ def get_session_factory():
     return _session_factory
 
 
-@contextmanager
 def get_db() -> Generator[Session, None, None]:
     """Dependency for FastAPI to get a database session."""
     session = get_session_factory()()
@@ -45,12 +43,18 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    """Initialize database (create tables if they don't exist)."""
-    from db.schema_v1 import metadata
-    metadata.create_all(get_engine())
+    """Require release migrations rather than silently creating a partial schema."""
+    from db.schema_v8 import metadata
+
+    existing = set(inspect(get_engine()).get_table_names())
+    if not set(metadata.tables) <= existing:
+        raise RuntimeError(
+            "Database migration 0008 is required; run python -m alembic upgrade head before starting"
+        )
 
 
 def drop_db() -> None:
     """Drop all tables (use with caution)."""
     from db.schema_v1 import metadata
+
     metadata.drop_all(get_engine())

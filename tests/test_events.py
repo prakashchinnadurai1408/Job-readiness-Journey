@@ -1,4 +1,5 @@
 """Durable event boundary and single-attempt worker contracts on SQLite."""
+
 import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from backend.events import api, worker
-from db import schema_v1, schema_v2, schema_v3, schema_v7
+from db import schema_v1, schema_v2, schema_v3, schema_v7, schema_v8
 from db.schema_v7 import event_inbox
 
 TOKEN = "synthetic-event-test-token"
@@ -20,9 +21,10 @@ TOKEN = "synthetic-event-test-token"
 
 @pytest.fixture
 def endpoint(tmp_path, monkeypatch):
-    engine = sa.create_engine(f"sqlite:///{tmp_path / 'events.db'}",
-                              connect_args={"check_same_thread": False})
-    for schema in (schema_v1, schema_v2, schema_v3, schema_v7):
+    engine = sa.create_engine(
+        f"sqlite:///{tmp_path / 'events.db'}", connect_args={"check_same_thread": False}
+    )
+    for schema in (schema_v1, schema_v2, schema_v3, schema_v7, schema_v8):
         schema.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
     monkeypatch.setenv("EVENT_PUBLISH_TOKEN", TOKEN)
@@ -35,8 +37,15 @@ def endpoint(tmp_path, monkeypatch):
 
 
 def envelope(**changes):
-    return dict({"workflow_id": "WF-14", "event": "workflow.failed",
-                 "journey_id": None, "data": {}}, **changes)
+    return dict(
+        {
+            "workflow_id": "WF-14",
+            "event": "workflow.failed",
+            "journey_id": None,
+            "data": {},
+        },
+        **changes,
+    )
 
 
 def publish(client, payload=None, event_id=None, raw=None, headers=None):
@@ -55,7 +64,11 @@ def rows(factory):
 def test_authentication_for_publish_and_sensitive_results(endpoint, monkeypatch):
     client, factory = endpoint
     event_id = str(uuid4())
-    for auth in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": f"Basic {TOKEN}"}):
+    for auth in (
+        {},
+        {"Authorization": "Bearer wrong"},
+        {"Authorization": f"Basic {TOKEN}"},
+    ):
         assert publish(client, headers=auth).status_code == 401
         assert client.get(f"/events/{event_id}", headers=auth).status_code == 401
     assert rows(factory) == []
@@ -65,7 +78,9 @@ def test_authentication_for_publish_and_sensitive_results(endpoint, monkeypatch)
     assert rows(factory) == []
 
 
-@pytest.mark.parametrize("event_id", ["", "not-uuid", str(uuid4()).upper(), uuid4().hex])
+@pytest.mark.parametrize(
+    "event_id", ["", "not-uuid", str(uuid4()).upper(), uuid4().hex]
+)
 def test_canonical_event_id(endpoint, event_id):
     client, factory = endpoint
     headers = {"Authorization": f"Bearer {TOKEN}", "x-event-id": event_id}
@@ -73,16 +88,26 @@ def test_canonical_event_id(endpoint, event_id):
     assert rows(factory) == []
 
 
-@pytest.mark.parametrize("raw", [b"not json", b"{}", b"[]",
-    json.dumps(envelope(extra=True)).encode(),
-    json.dumps(envelope(data=[])).encode(),
-    json.dumps(envelope(event=1)).encode(),
-    json.dumps(envelope(journey_id="invalid")).encode(),
-    json.dumps(envelope(workflow_id="WF-99")).encode(),
-    json.dumps(envelope(workflow_id="WF-01")).encode(),
-    json.dumps({"event": "learning.assign", "journey_id": None, "data": {}}).encode(),
-    json.dumps({"workflow_id": "WF-14", "event": "workflow.failed", "data": {}}).encode(),
-])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"not json",
+        b"{}",
+        b"[]",
+        json.dumps(envelope(extra=True)).encode(),
+        json.dumps(envelope(data=[])).encode(),
+        json.dumps(envelope(event=1)).encode(),
+        json.dumps(envelope(journey_id="invalid")).encode(),
+        json.dumps(envelope(workflow_id="WF-99")).encode(),
+        json.dumps(envelope(workflow_id="WF-01")).encode(),
+        json.dumps(
+            {"event": "learning.assign", "journey_id": None, "data": {}}
+        ).encode(),
+        json.dumps(
+            {"workflow_id": "WF-14", "event": "workflow.failed", "data": {}}
+        ).encode(),
+    ],
+)
 def test_strict_envelope_and_mapping_before_enqueue(endpoint, raw):
     client, factory = endpoint
     assert publish(client, raw=raw).status_code == 422
@@ -94,7 +119,12 @@ def test_body_size_and_explicit_learning_workflows(endpoint):
     assert publish(client, raw=b" " * (api.MAX_BODY + 1)).status_code == 413
     assert rows(factory) == []
     for workflow in ("WF-05", "WF-08"):
-        assert publish(client, envelope(workflow_id=workflow, event="learning.assign")).status_code == 202
+        assert (
+            publish(
+                client, envelope(workflow_id=workflow, event="learning.assign")
+            ).status_code
+            == 202
+        )
     assert len(rows(factory)) == 2
 
 
@@ -108,11 +138,21 @@ def test_enqueue_replay_conflict_and_get(endpoint):
     assert publish(client, event_id=event_id, raw=raw).json() == first.json()
     assert publish(client, event_id=event_id, raw=raw).status_code == 200
     assert publish(client, event_id=event_id, raw=raw + b" ").status_code == 409
-    stored, = rows(factory)
+    (stored,) = rows(factory)
     assert stored["payload"] == raw.decode()
     assert stored["payload_hash"] == hashlib.sha256(raw).hexdigest()
-    assert client.get(f"/events/{event_id}", headers={"Authorization": f"Bearer {TOKEN}"}).json() == first.json()
-    assert client.get(f"/events/{uuid4()}", headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 404
+    assert (
+        client.get(
+            f"/events/{event_id}", headers={"Authorization": f"Bearer {TOKEN}"}
+        ).json()
+        == first.json()
+    )
+    assert (
+        client.get(
+            f"/events/{uuid4()}", headers={"Authorization": f"Bearer {TOKEN}"}
+        ).status_code
+        == 404
+    )
 
 
 def test_processing_once_commits_claim_before_execution(endpoint, monkeypatch):
@@ -124,7 +164,7 @@ def test_processing_once_commits_claim_before_execution(endpoint, monkeypatch):
 
     def execute(actual_factory, client_factory, request_id, digest, workflow, payload):
         assert actual_factory is factory
-        stored, = rows(factory)
+        (stored,) = rows(factory)
         assert stored["status"] == "processing"
         assert stored["claimed_at"] is not None
         assert request_id == event_id
@@ -139,7 +179,7 @@ def test_processing_once_commits_claim_before_execution(endpoint, monkeypatch):
     assert worker.run_once(factory)
     assert not worker.run_once(factory)
     assert calls == [event_id]
-    stored, = rows(factory)
+    (stored,) = rows(factory)
     assert stored["status"] == "succeeded"
     assert stored["finished_at"] is not None
     replay = publish(client, event_id=event_id)
@@ -151,11 +191,26 @@ def test_real_execution_canonical_effects_once(endpoint):
     client, factory = endpoint
     ids = {key: uuid4() for key in ("institution", "batch", "candidate")}
     with factory.begin() as db:
-        db.execute(schema_v1.institution.insert().values(id=ids["institution"], name="Synthetic"))
-        db.execute(schema_v1.batch.insert().values(id=ids["batch"], institution_id=ids["institution"], name="Synthetic"))
-        db.execute(schema_v1.candidate.insert().values(id=ids["candidate"], batch_id=ids["batch"], name="Synthetic"))
-    payload = envelope(workflow_id="WF-01", event="candidate.registered",
-                       data={"candidate_id": str(ids["candidate"])})
+        db.execute(
+            schema_v1.institution.insert().values(
+                id=ids["institution"], name="Synthetic"
+            )
+        )
+        db.execute(
+            schema_v1.batch.insert().values(
+                id=ids["batch"], institution_id=ids["institution"], name="Synthetic"
+            )
+        )
+        db.execute(
+            schema_v1.candidate.insert().values(
+                id=ids["candidate"], batch_id=ids["batch"], name="Synthetic"
+            )
+        )
+    payload = envelope(
+        workflow_id="WF-01",
+        event="candidate.registered",
+        data={"candidate_id": str(ids["candidate"])},
+    )
     event_id = str(uuid4())
     assert publish(client, payload, event_id).status_code == 202
     assert worker.run_once(factory)
@@ -163,8 +218,10 @@ def test_real_execution_canonical_effects_once(endpoint):
     assert publish(client, payload, event_id).status_code == 200
     with factory() as db:
         assert db.scalar(sa.select(sa.func.count()).select_from(schema_v1.journey)) == 1
-        assert db.scalar(sa.select(sa.func.count()).select_from(schema_v1.event_log)) == 1
-    stored, = rows(factory)
+        assert (
+            db.scalar(sa.select(sa.func.count()).select_from(schema_v1.event_log)) == 1
+        )
+    (stored,) = rows(factory)
     assert stored["status"] == "succeeded"
     assert stored["outcome"]["state"] == "REGISTERED"
 
@@ -186,7 +243,7 @@ def test_failure_outcomes_never_retry_and_continue(endpoint, monkeypatch, caplog
     monkeypatch.setattr(worker, "execute_integrated", execute)
     assert worker.run_once(factory)
     assert not worker.run_once(factory)
-    stored, = rows(factory)
+    (stored,) = rows(factory)
     assert stored["status"] == ("reconciliation" if kind == "unexpected" else "failed")
     assert "SECRET" not in caplog.text
     assert "SECRET" not in str(stored["outcome"])
@@ -235,17 +292,22 @@ def test_failed_result_persistence_leaves_processing(endpoint, monkeypatch, capl
 
 def test_real_workflow_failure_is_persisted_without_canonical_effects(endpoint):
     client, factory = endpoint
-    payload = envelope(workflow_id="WF-01", event="candidate.registered",
-                       data={"candidate_id": str(uuid4())})
+    payload = envelope(
+        workflow_id="WF-01",
+        event="candidate.registered",
+        data={"candidate_id": str(uuid4())},
+    )
     assert publish(client, payload).status_code == 202
     assert worker.run_once(factory)
     assert not worker.run_once(factory)
-    stored, = rows(factory)
+    (stored,) = rows(factory)
     assert stored["status"] == "failed"
     assert stored["status_code"] == 404
     with factory() as db:
         assert db.scalar(sa.select(sa.func.count()).select_from(schema_v1.journey)) == 0
-        assert db.scalar(sa.select(sa.func.count()).select_from(schema_v1.event_log)) == 0
+        assert (
+            db.scalar(sa.select(sa.func.count()).select_from(schema_v1.event_log)) == 0
+        )
 
 
 def test_event_migration_round_trip():
@@ -262,12 +324,20 @@ def test_event_migration_round_trip():
             with Operations.context(MigrationContext.configure(connection)):
                 revision.upgrade()
                 assert "event_inbox" in sa.inspect(connection).get_table_names()
-                connection.execute(event_inbox.insert().values(
-                    id=str(uuid4()), payload="{}", payload_hash="0" * 64))
+                connection.execute(
+                    event_inbox.insert().values(
+                        id=str(uuid4()), payload="{}", payload_hash="0" * 64
+                    )
+                )
                 assert connection.scalar(sa.select(event_inbox.c.status)) == "pending"
                 revision.downgrade()
                 assert "event_inbox" not in sa.inspect(connection).get_table_names()
                 revision.upgrade()
-                assert connection.scalar(sa.select(sa.func.count()).select_from(event_inbox)) == 0
+                assert (
+                    connection.scalar(
+                        sa.select(sa.func.count()).select_from(event_inbox)
+                    )
+                    == 0
+                )
     finally:
         engine.dispose()

@@ -1,4 +1,5 @@
 """Offline F4 contracts and execution/audit regression tests."""
+
 import copy
 import json
 
@@ -14,34 +15,103 @@ from db.schema_v1 import ai_run
 
 @pytest.fixture
 def cases():
-    roles = [{"role_id": str(n), "title": "Analyst", "skills": ["SQL"]} for n in range(3)]
-    questions = [{"category": category, "question": f"Explain example {n}?",
-                  "ideal_points": ["Use evidence"], "max_time_sec": 120}
-                 for n, category in enumerate(["knowledge"] * 3 + ["scenario"] * 2
-                                              + ["STAR"] * 2 + ["motivation"])]
+    roles = [
+        {"role_id": str(n), "title": "Analyst", "skills": ["SQL"]} for n in range(3)
+    ]
+    questions = [
+        {
+            "category": category,
+            "question": f"Explain example {n}?",
+            "ideal_points": ["Use evidence"],
+            "max_time_sec": 120,
+        }
+        for n, category in enumerate(
+            ["knowledge"] * 3 + ["scenario"] * 2 + ["STAR"] * 2 + ["motivation"]
+        )
+    ]
     dimension = {"score": 80, "evidence": ["I checked the query"]}
     return {
-        "P1": ({"traits": {"focus": 70}, "aptitude": {"logic": 80},
-                "interests": ["Data"], "roles": roles},
-               {"roles": [{"role_id": str(n), "fit_pct": 90 - n, "why": "SQL match",
-                           "strengths": ["SQL"], "watchouts": []} for n in range(3)]}),
-        "P2": ({"modules": [{"module_id": "m", "title": "SQL", "skill_id": "s", "hours": 10}],
-                "skill_scores": {"s": 30}, "target_hours": 10},
-               {"plan": [{"module_id": "m", "hours": 10, "week": 1, "reason": "Skill gap"}],
-                "total_hours": 10, "expected_gain_points": 5}),
+        "P1": (
+            {
+                "traits": {"focus": 70},
+                "aptitude": {"logic": 80},
+                "interests": ["Data"],
+                "roles": roles,
+            },
+            {
+                "roles": [
+                    {
+                        "role_id": str(n),
+                        "fit_pct": 90 - n,
+                        "why": "SQL match",
+                        "strengths": ["SQL"],
+                        "watchouts": [],
+                    }
+                    for n in range(3)
+                ]
+            },
+        ),
+        "P2": (
+            {
+                "modules": [
+                    {"module_id": "m", "title": "SQL", "skill_id": "s", "hours": 10}
+                ],
+                "skill_scores": {"s": 30},
+                "target_hours": 10,
+            },
+            {
+                "plan": [
+                    {"module_id": "m", "hours": 10, "week": 1, "reason": "Skill gap"}
+                ],
+                "total_hours": 10,
+                "expected_gain_points": 5,
+            },
+        ),
         "P3": ({"role": "Analyst", "skills": ["SQL"]}, {"questions": questions}),
-        "P4": ({"transcript": "I checked the query before submitting.", "rubric_context": "SQL"},
-               {**{key: copy.deepcopy(dimension) for key in
-                   ("knowledge", "problem_solving", "communication", "STAR", "presence")},
-                "overall": 80, "strengths": ["Checks", "Clarity", "Structure"],
-                "improvements": ["Depth", "Examples", "Timing"]}),
-        "P5": ({"readiness": 60, "skill_gaps": {"SQL": 30}, "context": "Learning"},
-               {"summary": "Practice SQL before retrying.",
-                "actions": ["Read", "Practice", "Review"], "eta_days": 7}),
-        "P6": ({"role": "Analyst", "skills": ["SQL"],
-                "jobs": [{"job_id": "j", "title": "Analyst", "skills": ["SQL"],
-                          "description": "Query data"}]},
-               {"jobs": [{"job_id": "j", "score": 80, "reason": "SQL", "gaps": []}]}),
+        "P4": (
+            {
+                "transcript": "I checked the query before submitting.",
+                "rubric_context": "SQL",
+            },
+            {
+                **{
+                    key: copy.deepcopy(dimension)
+                    for key in (
+                        "knowledge",
+                        "problem_solving",
+                        "communication",
+                        "STAR",
+                        "presence",
+                    )
+                },
+                "overall": 80,
+                "strengths": ["Checks", "Clarity", "Structure"],
+                "improvements": ["Depth", "Examples", "Timing"],
+            },
+        ),
+        "P5": (
+            {"readiness": 60, "skill_gaps": {"SQL": 30}, "context": "Learning"},
+            {
+                "summary": "Practice SQL before retrying.",
+                "actions": ["Read", "Practice", "Review"],
+                "eta_days": 7,
+            },
+        ),
+        "P6": (
+            {
+                "role": "Analyst",
+                "skills": ["SQL"],
+                "jobs": [
+                    {
+                        "job_id": "j",
+                        "title": "Analyst",
+                        "skills": ["SQL"],
+                        "description": "Query data",
+                    }
+                ],
+            },
+            {"jobs": [{"job_id": "j", "score": 80, "reason": "SQL", "gaps": []}]},
+        ),
     }
 
 
@@ -60,7 +130,10 @@ def test_all_prompt_fixtures_and_audit(db, cases, prompt_id):
     result = AIService(db, MockClient([output])).execute(prompt_id, data, "WF-test")
     assert result["output"] == output
     row = db.execute(sa.select(ai_run)).one()
-    assert row.prompt_version == "1" and row.workflow == "WF-test"
+    assert (
+        row.prompt_version == get_prompt(prompt_id).version
+        and row.workflow == "WF-test"
+    )
     assert row.model == "offline-mock-v1" and len(row.input_hash) == 64
     assert row.latency_ms >= 0 and row.input_tokens == row.output_tokens == 0
 
@@ -140,11 +213,15 @@ def test_claude_adapter_request_usage_and_retry_instruction(cases):
         assert payload["model"] == "approved-model"
         assert "previous response failed validation" in payload["system"]
         assert json.loads(payload["messages"][0]["content"]) == cases["P5"][0]
-        return httpx.Response(200, json={
-            "model": "approved-model", "stop_reason": "end_turn",
-            "content": [{"type": "text", "text": json.dumps(cases["P5"][1])}],
-            "usage": {"input_tokens": 10, "output_tokens": 20},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "model": "approved-model",
+                "stop_reason": "end_turn",
+                "content": [{"type": "text", "text": json.dumps(cases["P5"][1])}],
+                "usage": {"input_tokens": 10, "output_tokens": 20},
+            },
+        )
 
     client = ClaudeClient("test-only", "approved-model", httpx.MockTransport(handler))
     result = client.complete(get_prompt("P5"), cases["P5"][0], retry=True)
@@ -152,26 +229,35 @@ def test_claude_adapter_request_usage_and_retry_instruction(cases):
     assert json.loads(result.text) == cases["P5"][1]
 
 
-@pytest.mark.parametrize("status,body", [
-    (429, {"error": "private provider message"}),
-    (200, {}),
-    (200, {"usage": {"input_tokens": -1, "output_tokens": 1}}),
-])
+@pytest.mark.parametrize(
+    "status,body",
+    [
+        (429, {"error": "private provider message"}),
+        (200, {}),
+        (200, {"usage": {"input_tokens": -1, "output_tokens": 1}}),
+    ],
+)
 def test_provider_errors_are_sanitized(status, body):
     import httpx
 
     transport = httpx.MockTransport(lambda request: httpx.Response(status, json=body))
     with pytest.raises(ProviderError, match="^AI provider request failed$"):
-        ClaudeClient("test-only", "approved-model", transport).complete(get_prompt("P5"), {})
+        ClaudeClient("test-only", "approved-model", transport).complete(
+            get_prompt("P5"), {}
+        )
 
 
 def test_truncated_provider_output_is_not_accepted(cases):
     import httpx
 
-    body = {"model": "approved-model", "stop_reason": "max_tokens",
-            "content": [{"type": "text", "text": json.dumps(cases["P5"][1])}],
-            "usage": {"input_tokens": 1, "output_tokens": 1}}
+    body = {
+        "model": "approved-model",
+        "stop_reason": "max_tokens",
+        "content": [{"type": "text", "text": json.dumps(cases["P5"][1])}],
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    }
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json=body))
-    result = ClaudeClient("test-only", "approved-model", transport).complete(get_prompt("P5"), {})
+    result = ClaudeClient("test-only", "approved-model", transport).complete(
+        get_prompt("P5"), {}
+    )
     assert result.text == ""
-

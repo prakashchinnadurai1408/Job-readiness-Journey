@@ -1,0 +1,278 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #e9eef9;
+  background: #0c1426;
+  font-synthesis: none;
+  --muted: #aab8d2;
+  --line: #2e3c57;
+  --card: #15213a;
+  --accent: #89baff;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 5%;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.brand {
+  font-size: 20px;
+  font-weight: 750;
+  color: #fff;
+  text-decoration: none;
+}
+.brand span {
+  color: var(--accent);
+}
+nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+main {
+  max-width: 1200px;
+  margin: auto;
+  padding: 40px 24px;
+  min-height: 80vh;
+}
+h1 {
+  font-size: clamp(26px, 4vw, 42px);
+  line-height: 1.2;
+  margin: 10px 0 20px;
+}
+h2 {
+  font-size: 23px;
+}
+h3 {
+  font-size: 18px;
+}
+p {
+  line-height: 1.6;
+}
+a {
+  color: #a6ccff;
+}
+button,
+.button {
+  background: #223451;
+  color: #f5f8ff;
+  border: 1px solid #50668c;
+  border-radius: 8px;
+  padding: 11px 17px;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: none;
+  display: inline-block;
+}
+button:hover,
+.button:hover {
+  background: #304b72;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.primary {
+  background: #82b7ff;
+  border-color: #82b7ff;
+  color: #0c1426;
+  font-weight: 700;
+}
+.primary:hover {
+  background: #b0d2ff;
+}
+.card {
+  padding: 25px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 14px;
+  margin-bottom: 18px;
+}
+.narrow {
+  max-width: 530px;
+  margin: 35px auto;
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: var(--accent);
+  font-weight: 750;
+}
+.muted {
+  color: var(--muted);
+}
+label {
+  display: block;
+  margin: 16px 0;
+  font-weight: 600;
+}
+input,
+textarea,
+select {
+  display: block;
+  width: 100%;
+  background: #0c172d;
+  color: #fff;
+  border: 1px solid #50668c;
+  border-radius: 7px;
+  padding: 12px;
+  margin-top: 8px;
+  font: inherit;
+}
+input[type="radio"],
+input[type="checkbox"] {
+  display: inline;
+  width: auto;
+  margin: 0 10px 0 0;
+}
+textarea {
+  min-height: 140px;
+}
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 20px 0;
+  padding: 20px;
+}
+legend {
+  padding: 0 8px;
+  max-width: 95%;
+  line-height: 1.6;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 18px;
+}
+.metric {
+  font-size: 44px;
+  line-height: 1.2;
+  font-weight: 750;
+  color: #b7d5ff;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.badge {
+  padding: 6px 10px;
+  display: inline-block;
+  background: #203b58;
+  border-radius: 20px;
+  color: #badfff;
+  font-size: 12px;
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 25px 0;
+}
+.step {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.step.active {
+  border-color: var(--accent);
+  background: #223959;
+}
+progress {
+  width: 100%;
+  height: 15px;
+  accent-color: #82b7ff;
+}
+#message:not(:empty) {
+  background: #243c59;
+  border: 1px solid #759bcd;
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 18px;
+}
+.error {
+  color: #ffd1c9;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+td,
+th {
+  text-align: left;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.table-wrap {
+  overflow: auto;
+}
+.actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.timer {
+  position: sticky;
+  top: 0;
+  padding: 14px;
+  background: #263b5b;
+  border-radius: 8px;
+  z-index: 1;
+}
+footer {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #0c172d;
+  padding: 14px;
+  border-radius: 8px;
+}
+details {
+  margin: 14px 0;
+}
+summary {
+  cursor: pointer;
+  color: #b7d5ff;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 3px solid #a6ccff;
+  outline-offset: 3px;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  main {
+    padding: 24px 14px;
+  }
+  .card {
+    padding: 18px;
+  }
+  header {
+    padding: 18px;
+  }
+  .toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

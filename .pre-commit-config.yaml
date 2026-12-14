@@ -9,8 +9,7 @@ repos:
     hooks:
       - id: black
         language_version: python3.12
-  # No frontend yet. Use the project's eventual ESLint configuration and
-  # installed dependency rather than inventing a frontend scaffold here.
+  # npm ci installs the static frontend's pinned development checks.
   - repo: local
     hooks:
       - id: eslint
@@ -18,3 +17,4 @@ repos:
         entry: npx --no-install eslint
         language: system
         types_or: [javascript, jsx, ts, tsx]
+        files: ^frontend/.*\.js$

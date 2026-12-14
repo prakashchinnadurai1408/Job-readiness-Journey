@@ -1,6 +1,6 @@
 """API schemas for Job Readiness Journey (F3)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from typing import Any, Literal, Optional
@@ -124,22 +124,25 @@ class JourneyStateTransition(BaseModel):
 
 
 class LearningPlanItem(BaseModel):
+    id: Optional[UUID] = None
     module_id: UUID
     title: str
     skill_name: str
     hours: Decimal
-    week_no: int
+    week_no: int = 1
     seq: int
     reason: str
+    progress_pct: float = 0
+    content_url: Optional[str] = None
 
 
 class LearningPlan(BaseModel):
     plan_id: UUID
     journey_id: UUID
     track: Literal["A", "B"]
-    target_hours: int
-    status: Literal["GENERATED", "IN_PROGRESS", "COMPLETED", "EXPIRED"]
-    due_date: datetime
+    target_hours: float
+    status: str
+    due_date: Optional[datetime | date] = None
     items: list[LearningPlanItem]
     total_hours: float
     expected_gain_points: float
@@ -208,11 +211,14 @@ class MentorFlag(BaseModel):
 
 # --- Institution ---
 
+
 class InstitutionBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
 
+
 class InstitutionCreate(InstitutionBase):
     pass
+
 
 class InstitutionRead(InstitutionBase):
     id: UUID
@@ -222,14 +228,17 @@ class InstitutionRead(InstitutionBase):
 
 # --- Batch ---
 
+
 class BatchBase(BaseModel):
     institution_id: UUID
     name: str = Field(..., min_length=1, max_length=255)
     branch: Optional[str] = None
     graduation_year: Optional[int] = None
 
+
 class BatchCreate(BatchBase):
     pass
+
 
 class BatchRead(BatchBase):
     id: UUID
@@ -239,24 +248,28 @@ class BatchRead(BatchBase):
 
 # --- Candidate ---
 
+
 class CandidateBase(BaseModel):
     batch_id: UUID
     name: str = Field(..., min_length=1, max_length=255)
-    email: str = Field(..., pattern=r'^[^@]+@[^@]+\.[^@]+$')
+    email: str = Field(..., pattern=r"^[^@]+@[^@]+\.[^@]+$")
     phone: Optional[str] = None
     education: Optional[str] = None
     location: Optional[str] = None
+
 
 class CandidateCreate(CandidateBase):
     pass
 
+
 class CandidateUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
-    email: Optional[str] = Field(None, pattern=r'^[^@]+@[^@]+\.[^@]+$')
+    email: Optional[str] = Field(None, pattern=r"^[^@]+@[^@]+\.[^@]+$")
     phone: Optional[str] = None
     education: Optional[str] = None
     location: Optional[str] = None
     consent_at: Optional[datetime] = None
+
 
 class CandidateRead(CandidateBase):
     id: UUID
@@ -267,18 +280,22 @@ class CandidateRead(CandidateBase):
 
 # --- Role ---
 
+
 class RoleBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     family: Optional[str] = None
     active: bool = True
 
+
 class RoleCreate(RoleBase):
     pass
+
 
 class RoleUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     family: Optional[str] = None
     active: Optional[bool] = None
+
 
 class RoleRead(RoleBase):
     id: UUID
@@ -288,16 +305,20 @@ class RoleRead(RoleBase):
 
 # --- Skill ---
 
+
 class SkillBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     category: Optional[str] = None
 
+
 class SkillCreate(SkillBase):
     pass
+
 
 class SkillUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     category: Optional[str] = None
+
 
 class SkillRead(SkillBase):
     id: UUID
@@ -307,10 +328,12 @@ class SkillRead(SkillBase):
 
 # --- RoleSkill ---
 
+
 class RoleSkillCreate(BaseModel):
     role_id: UUID
     skill_id: UUID
     weight: float = Field(default=1.0, gt=0)
+
 
 class RoleSkillRead(BaseModel):
     role_id: UUID
@@ -321,11 +344,13 @@ class RoleSkillRead(BaseModel):
 
 # --- Analytics ---
 
+
 class FunnelMetrics(BaseModel):
     stage: str
     count: int
     conversion_pct: Optional[float] = None
     avg_days_in_stage: Optional[float] = None
+
 
 class ScoreTrend(BaseModel):
     journey_id: UUID
@@ -335,6 +360,7 @@ class ScoreTrend(BaseModel):
     score: float
     taken_at: datetime
 
+
 class SkillGap(BaseModel):
     skill_name: str
     category: Optional[str]
@@ -343,11 +369,13 @@ class SkillGap(BaseModel):
     gap_pct: float
     cohort_size: int
 
+
 class ReadinessCohort(BaseModel):
     band: str
     count: int
     avg_ri: float
     pct_of_total: float
+
 
 class LearningEffectiveness(BaseModel):
     module_id: UUID
@@ -357,6 +385,7 @@ class LearningEffectiveness(BaseModel):
     completions: int
     avg_progress_pct: float
     avg_score_improvement: Optional[float] = None
+
 
 class JobEngagement(BaseModel):
     journey_id: UUID

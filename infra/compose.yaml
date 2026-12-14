@@ -73,6 +73,13 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?Set ADMIN_API_TOKEN in .env}
       EVENT_PUBLISH_TOKEN: ${EVENT_PUBLISH_TOKEN:?Set EVENT_PUBLISH_TOKEN in .env}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      SESSION_TOKEN_SECRET: ${SESSION_TOKEN_SECRET:?Set SESSION_TOKEN_SECRET in .env}
+      JOB_LINK_SECRET: ${JOB_LINK_SECRET:-}
+      CANDIDATE_TOKEN_SECRET: ${CANDIDATE_TOKEN_SECRET:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
+      JD_QUESTIONS_PER_TEST: ${JD_QUESTIONS_PER_TEST:-10}
+      JOB_FEED_LICENSES_JSON: ${JOB_FEED_LICENSES_JSON:-}
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
@@ -106,6 +113,25 @@ services:
       postgres:
         condition: service_healthy
     # The shared backend image probes HTTP; the worker has no HTTP listener.
+    healthcheck:
+      disable: true
+
+  job-source-worker:
+    image: job-readiness-backend:local
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: [python, -m, backend.jobs.sources]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set SQLAlchemy DATABASE_URL in .env}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      JOB_FEED_LICENSES_JSON: ${JOB_FEED_LICENSES_JSON:-}
+      JOB_SOURCES_JSON: ${JOB_SOURCES_JSON:-[]}
+      JOB_SOURCE_TOKENS_JSON: ${JOB_SOURCE_TOKENS_JSON:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       disable: true
 

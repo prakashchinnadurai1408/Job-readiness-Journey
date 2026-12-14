@@ -1,4 +1,5 @@
 """Allowlisted AI input shapes; never send candidate identity to providers."""
+
 from typing import Annotated
 from pydantic import Field, model_validator
 from backend.ai.contracts import Contract, Score, Text
@@ -10,6 +11,7 @@ class RoleInput(Contract):
     role_id: Text
     title: Text
     skills: Items
+    computed_fit: Score | None = None
 
 
 class RolesInput(Contract):
@@ -68,14 +70,23 @@ class JobsInput(Contract):
     jobs: Annotated[list[JobInput], Field(max_length=50)]
 
 
-INPUTS = {"P1": RolesInput, "P2": PlanInput, "P3": QuestionsInput,
-          "P4": FeedbackInput, "P5": ApproachInput, "P6": JobsInput}
+INPUTS = {
+    "P1": RolesInput,
+    "P2": PlanInput,
+    "P3": QuestionsInput,
+    "P4": FeedbackInput,
+    "P5": ApproachInput,
+    "P6": JobsInput,
+}
 
 
 def validate_input(prompt_id: str, data: dict) -> dict:
     value = INPUTS[prompt_id].model_validate(data).model_dump()
-    collection, key = {"P1": ("roles", "role_id"), "P2": ("modules", "module_id"),
-                       "P6": ("jobs", "job_id")}.get(prompt_id, (None, None))
+    collection, key = {
+        "P1": ("roles", "role_id"),
+        "P2": ("modules", "module_id"),
+        "P6": ("jobs", "job_id"),
+    }.get(prompt_id, (None, None))
     if collection:
         ids = [item[key] for item in value[collection]]
         if len(ids) != len(set(ids)):

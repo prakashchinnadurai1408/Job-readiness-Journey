@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Journey Administration</title>
+    <link rel="stylesheet" href="/assets/journey.css" />
+    <script src="/assets/admin.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Job Readiness <span>Administration</span></a
+      ><button id="clear">Clear access</button>
+    </header>
+    <main>
+      <div id="message" role="status" aria-live="polite"></div>
+      <section class="card">
+        <h1>Manage your readiness programme</h1>
+        <form id="access-form">
+          <label
+            >Administrator access token<input
+              id="admin-token"
+              type="password"
+              autocomplete="off"
+              required /></label
+          ><button class="primary">Connect</button>
+        </form>
+        <p class="muted">Access is held in memory for this page only.</p>
+      </section>
+      <section id="workspace" hidden>
+        <div class="toolbar">
+          <label
+            >Manage<select id="resource">
+              <option value="dashboard">Dashboard</option>
+              <option value="institutions">Institutions</option>
+              <option value="batches">Batches</option>
+              <option value="candidates">Candidates</option>
+              <option value="roles">Roles</option>
+              <option value="skills">Skills</option>
+              <option value="role-skills">Role skills</option>
+              <option value="profiles">
+                Role fit and interview learning mapping
+              </option>
+              <option value="definitions">JD assessment definitions</option>
+              <option value="questions">Question banks</option>
+              <option value="modules">Learning catalogue</option>
+              <option value="accounts">Candidate and staff accounts</option>
+              <option value="thresholds">Journey thresholds</option>
+              <option value="llm">AI provider configuration</option>
+              <option value="mentors">Mentor intervention</option>
+            </select></label
+          ><button id="refresh">Refresh</button>
+        </div>
+        <div id="content"></div>
+      </section>
+    </main>
+  </body>
+</html>
