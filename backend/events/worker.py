@@ -18,6 +18,7 @@ from backend.app.core import get_session_factory
 from backend.automation.ai import execute_integrated
 from backend.events.api import EventRequest
 from db.schema_v7 import event_inbox
+from backend.governance.crypto import open_text, seal_json
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,7 @@ def complete(factory, event_id, status, status_code, outcome):
             .values(
                 status=status,
                 status_code=status_code,
-                outcome=outcome,
+                outcome=seal_json(outcome),
                 finished_at=datetime.now(timezone.utc),
             )
         )
@@ -74,7 +75,7 @@ def run_once(factory=None, client_factory=None):
     if row is None:
         return False
     try:
-        raw = row["payload"].encode("utf-8")
+        raw = open_text(row["payload"]).encode("utf-8")
         if hashlib.sha256(raw).hexdigest() != row["payload_hash"]:
             raise ValueError("Stored event integrity failure")
         payload = EventRequest.model_validate_json(raw)

@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from backend.app.core import get_session_factory
 from db.schema_v8 import account
+from backend.governance.crypto import email_lookup
 
 router = APIRouter(prefix="/session", tags=["identity"])
 
@@ -143,7 +144,7 @@ def login(value: Credentials, response: Response):
         row = (
             db.execute(
                 sa.select(account)
-                .where(account.c.email == value.email.strip().casefold())
+                .where(account.c.email == email_lookup(value.email))
                 .with_for_update()
             )
             .mappings()

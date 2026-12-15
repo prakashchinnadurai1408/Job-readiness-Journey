@@ -11,6 +11,8 @@ from backend.app.core import get_db
 from backend.app.rules import RulesConfig
 from backend.app.services import JourneyService
 from backend.journey.auth import password_hash, principal
+from backend.governance.crypto import email_lookup, seal_text
+from db.schema_v9 import account_private
 from backend.journey.orchestration import enqueue
 from db import schema_v1 as t
 from db.schema_v8 import account, role_profile, question, mentor_release
@@ -58,7 +60,7 @@ def save_user(value: User, db=Depends(get_db)):
     else:
         service.get_institution(value.institution_id)
         institution_id = value.institution_id
-    email = value.email.strip().casefold()
+    email = email_lookup(value.email)
     existing = (
         db.execute(sa.select(account).where(account.c.email == email).with_for_update())
         .mappings()
@@ -84,6 +86,22 @@ def save_user(value: User, db=Depends(get_db)):
         account.update().where(account.c.id == key).values(**values)
         if existing
         else account.insert().values(id=key, **values)
+    )
+    private = db.scalar(
+        sa.select(account_private.c.account_id).where(
+            account_private.c.account_id == key
+        )
+    )
+    db.execute(
+        account_private.update()
+        .where(account_private.c.account_id == key)
+        .values(email_cipher=seal_text(value.email.strip().casefold()))
+        if private
+        else account_private.insert().values(
+            account_id=key,
+            email_cipher=seal_text(value.email.strip().casefold()),
+            weekly_reports=False,
+        )
     )
     service._log_event(
         None,

@@ -1,5 +1,17 @@
 # Remaining feature delivery
 
+## 15 December 2026 — Governed delivery
+
+Implemented candidate consent/reviews/feedback and recording controls, staff
+filtered PDF/Excel reports and weekly subscriptions, admin reconciliation,
+retention and embedding configuration. External services remain disabled until
+configured. See [deployment steps and remaining evidence](docs/governed-delivery.md).
+
+Verification: full-suite run **523 passed**, affected-area rerun **109 passed**,
+final expanded governance suite **8 passed** (overlapping counts). Local browser
+and PDF smoke checks, Python/frontend lint/format and Compose configuration checks
+were completed. Provider, production RLS, load/SLA and live UAT remain unverified.
+
 ## 14 December 2026 â€” Integrated candidate journey
 
 - [x] Restore full application startup and replace incompatible legacy services with canonical read/administration models.
@@ -13,7 +25,8 @@
 - [x] Provision signed assessment/interview/LMS callbacks, assignment polling, semantic-ranking context/callbacks and licensed normalized-feed adapters.
 - [x] Add migration 0008 with database-enforced append-only decision audit and update existing fixture coverage.
 - [ ] Apply migrations and configure approved production content/providers in the intended deployment.
-- [ ] Complete external messaging, graphical/scheduled BI reports, bias/human-review operations, privacy/retention controls and production performance/UAT evidence.
+- [x] Implement opt-in external delivery queues, graphical/scheduled reports, human review, privacy/retention, voluntary fairness monitoring, recording/STT and embeddings integration provisions (migration 0009).
+- [ ] Obtain production PostgreSQL/RLS, live provider/media, load/SLA, privacy/security and authenticated UAT evidence.
 
 Integration scope: the user requested **API provision for now**, without live
 provider connections. See [journey delivery and API contracts](docs/journey-delivery.md).

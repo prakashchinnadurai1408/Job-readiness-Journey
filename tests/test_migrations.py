@@ -15,6 +15,7 @@ from db.schema_v5 import metadata as metadata_v5
 from db.schema_v6 import metadata as metadata_v6
 from db.schema_v7 import metadata as metadata_v7
 from db.schema_v8 import metadata as metadata_v8
+from db.schema_v9 import metadata as metadata_v9
 from db.views_v1 import VIEW_DEFINITIONS
 
 
@@ -37,6 +38,8 @@ def test_upgrade_seed_downgrade_and_reupgrade(tmp_path, monkeypatch):
                 metadata_v7.tables
             ) | set(
                 metadata_v8.tables
+            ) | set(
+                metadata_v9.tables
             ) | {
                 "alembic_version"
             }
@@ -81,12 +84,13 @@ def test_postgresql_offline_upgrade_and_downgrade(monkeypatch):
         + len(metadata_v6.tables)
         + len(metadata_v7.tables)
         + len(metadata_v8.tables)
+        + len(metadata_v9.tables)
         + 1
     )
     assert sql.count("CREATE VIEW ") == 6
     output.seek(0)
     output.truncate(0)
-    command.downgrade(config, "0008:base", sql=True)
+    command.downgrade(config, "0009:base", sql=True)
     sql = output.getvalue()
     assert sql.count("DROP VIEW IF EXISTS ") == 6
     assert (
@@ -99,6 +103,7 @@ def test_postgresql_offline_upgrade_and_downgrade(monkeypatch):
         + len(metadata_v6.tables)
         + len(metadata_v7.tables)
         + len(metadata_v8.tables)
+        + len(metadata_v9.tables)
         + 1
     )
     assert "DROP TYPE journey_state" in sql

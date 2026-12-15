@@ -1,4 +1,5 @@
 """Authenticated automation boundary; authentication has no receipt side effects."""
+
 import hashlib
 import hmac
 import os
@@ -47,11 +48,16 @@ async def signed_payload(request: Request) -> AutomationRequest:
         raise HTTPException(401, "Invalid webhook signature") from None
     content = request.url.path.encode() + b"." + bytes(body)
     message = timestamp.encode() + b"." + request_id.encode() + b"." + content
-    expected = "sha256=" + hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+    expected = (
+        "sha256=" + hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+    )
     if not hmac.compare_digest(signature.encode(), expected.encode()):
         raise HTTPException(401, "Invalid webhook signature")
     request.state.automation_request_id = request_id
     request.state.automation_request_hash = hashlib.sha256(content).hexdigest()
+    from backend.governance.access import trusted_callback
+
+    trusted_callback()
     try:
         return AutomationRequest.model_validate_json(bytes(body))
     except (ValidationError, ValueError):
@@ -59,17 +65,26 @@ async def signed_payload(request: Request) -> AutomationRequest:
 
 
 @router.post("/{workflow_id}")
-def execute_workflow(workflow_id: str, request: Request,
-                     payload: AutomationRequest = Depends(signed_payload)):
+def execute_workflow(
+    workflow_id: str,
+    request: Request,
+    payload: AutomationRequest = Depends(signed_payload),
+):
     if workflow_id not in AutomationService.EVENTS:
         raise HTTPException(404, "Unknown workflow ID")
     try:
         status, response = execute_integrated(
-            get_session_factory(), get_ai_client, request.state.automation_request_id,
-            request.state.automation_request_hash, workflow_id, payload)
+            get_session_factory(),
+            get_ai_client,
+            request.state.automation_request_id,
+            request.state.automation_request_hash,
+            workflow_id,
+            payload,
+        )
         return JSONResponse(status_code=status, content=response)
     except IntegrityError:
         raise HTTPException(409, "Conflicting canonical record") from None
     except OperationalError:
-        raise HTTPException(503, "Database temporarily unavailable",
-                            headers={"Retry-After": "2"}) from None
+        raise HTTPException(
+            503, "Database temporarily unavailable", headers={"Retry-After": "2"}
+        ) from None

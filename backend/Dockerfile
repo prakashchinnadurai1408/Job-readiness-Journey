@@ -11,7 +11,9 @@ WORKDIR /app
 COPY requirements.txt ./requirements.txt
 RUN python -m pip install --no-cache-dir -r requirements.txt \
     && groupadd --gid 10001 app \
-    && useradd --uid 10001 --gid app --no-create-home app
+    && useradd --uid 10001 --gid app --no-create-home app \
+    && mkdir -p /app/.data/media \
+    && chown -R app:app /app/.data
 
 COPY --chown=app:app backend/ ./backend/
 # Only copy migration inputs explicitly so local .env files and other secrets

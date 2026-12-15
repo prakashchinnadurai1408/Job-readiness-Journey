@@ -96,6 +96,12 @@ def candidate_identity(request: Request, response: Response) -> UUID:
         candidate_id = UUID(claims["candidate_id"])
         if str(candidate_id) != claims["candidate_id"]:
             raise ValueError
+        with get_session_factory()() as db:
+            erased = db.scalar(
+                sa.select(t.candidate.c.name).where(t.candidate.c.id == candidate_id)
+            )
+            if erased == "Erased candidate":
+                raise ValueError
         return candidate_id
     except (ValueError, TypeError, AttributeError, binascii.Error, UnicodeError):
         raise HTTPException(

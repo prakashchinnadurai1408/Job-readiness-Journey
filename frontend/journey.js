@@ -73,37 +73,12 @@ async function waitForEvent(id) {
   );
 }
 async function load() {
+  Recording.cleanup();
   clearInterval(timer);
   currentSession = null;
   if (role !== "candidate") {
-    const d = await api("/staff/dashboard");
+    await Governance.dashboard(api, token, $("content"), role);
     $("page-title").textContent = "Institution readiness";
-    $("content").innerHTML =
-      card(
-        "Cohort funnel",
-        table(
-          ["Stage", "Candidates"],
-          d.funnel.map((r) => [r.stage, r.count]),
-        ),
-      ) +
-      card(
-        "Readiness",
-        table(
-          ["Band", "Candidates", "Average index"],
-          d.readiness.map((r) => [
-            r.band,
-            r.count,
-            Number(r.avg_ri).toFixed(1),
-          ]),
-        ),
-      ) +
-      card(
-        "Skill gaps",
-        table(
-          ["Skill", "Gap"],
-          d.skill_gaps.map((r) => [r.skill_name, r.gap_pct.toFixed(1)]),
-        ),
-      );
     return;
   }
   data = await api("/candidate/journey");
@@ -113,6 +88,7 @@ async function load() {
     interviews: "AI interviews",
     jobs: "Your matched jobs",
     preferences: "Job preferences",
+    privacy: "Consent and reviews",
   }[page];
   await {
     home: renderHome,
@@ -120,6 +96,7 @@ async function load() {
     interviews: renderInterviews,
     jobs: renderJobs,
     preferences: renderPreferences,
+    privacy: () => Governance.candidate(api, token, $("content")),
   }[page]();
 }
 function table(headers, rows) {
@@ -137,6 +114,26 @@ function renderHome() {
       ? '<button id="certificate-pdf">Download certificate</button>'
       : "") +
     "</div>";
+  if (data.review_pending)
+    $("content").innerHTML += card(
+      "Human review in progress",
+      "<p>Your current scores are being reviewed. Further progression and certification pause until the review is resolved.</p>",
+    );
+  for (const stage of ["JD", "INTERVIEW"]) {
+    const rows = data.attempts.filter(
+      (r) => r.stage === stage && r.avg_score !== null,
+    );
+    if (rows.length)
+      $("content").innerHTML += card(
+        `${stage === "JD" ? "JD assessment" : "Interview"} score trend`,
+        rows
+          .map(
+            (r) =>
+              `<p>Cycle ${esc(r.cycle_no)} · ${Number(r.avg_score).toFixed(1)} / 100<meter min="0" max="100" value="${Number(r.avg_score)}">${Number(r.avg_score)}</meter></p>`,
+          )
+          .join(""),
+      );
+  }
   if (s?.narrative)
     $("content").innerHTML += card(
       "Recommended approach",
@@ -378,25 +375,31 @@ async function renderInterviews() {
     feedback
       .map((r) =>
         card(
-          `Interview ${r.seq} feedback · ${Number(r.overall_score).toFixed(1)}`,
-          r.dimensions
-            .map(
-              (d) =>
-                `<p><strong>${esc(d.dimension)} · ${d.score}</strong><br>${esc(d.evidence)}</p>`,
-            )
-            .join(""),
+          `Interview ${r.seq} feedback · ${Number(r.effective_score ?? r.overall_score).toFixed(1)}`,
+          (r.human_dimensions
+            ? `<p>Human reviewed score. Original AI score: ${Number(r.overall_score).toFixed(1)}.</p>${table(["Reviewed dimension", "Score"], Object.entries(r.human_dimensions))}<h3>Original rubric evidence</h3>`
+            : "") +
+            r.dimensions
+              .map(
+                (d) =>
+                  `<p><strong>${esc(d.dimension)} · ${d.score}</strong><br>${esc(d.evidence)}</p>`,
+              )
+              .join(""),
         ),
       )
       .join("");
   const active = scripts.filter((r) => !r.closed);
   document.querySelectorAll("[data-interview]").forEach(
     (b) =>
-      (b.onclick = () => {
+      (b.onclick = async () => {
         const r = active[Number(b.dataset.interview)];
         $("content").innerHTML = card(
           `Interview ${r.seq}`,
           `<form id="interview-form">${r.questions.map((q, i) => `<label>${i + 1}. ${esc(q.question)}<textarea name="answer-${i}" required maxlength="5000"></textarea></label>`).join("")}<label><input name="consent" type="checkbox" required>I consent to storing and processing these answers for my readiness assessment.</label><button class="primary">Submit interview</button></form>`,
         );
+        const recorder = document.createElement("div");
+        $("content").append(recorder);
+        await Recording.mount(api, token, recorder, r);
         $("interview-form").onsubmit = (e) => {
           e.preventDefault();
           action(async () => {
@@ -445,6 +448,21 @@ async function renderJobs() {
           await load();
         })),
   );
+  document.querySelectorAll("[data-apply]").forEach((button) => {
+    const delivery = r.items.find((item) => item.id === button.dataset.apply);
+    for (const relevant of [true, false]) {
+      const feedback = document.createElement("button");
+      feedback.textContent = relevant ? "Relevant to me" : "Not relevant";
+      feedback.onclick = () =>
+        action(async () => {
+          await api(`/candidate/job-feedback/${delivery.job_id}`, "PUT", {
+            relevant,
+          });
+          message("Feedback saved for your next job refresh.");
+        });
+      button.parentElement.append(feedback);
+    }
+  });
 }
 async function renderPreferences() {
   const p = await api("/candidate/preferences");
@@ -511,6 +529,7 @@ $("logout").onclick = () =>
       await api("/session/logout", "POST");
     } finally {
       token = "";
+      Recording.cleanup();
       clearInterval(timer);
       data = null;
       $("content").replaceChildren();

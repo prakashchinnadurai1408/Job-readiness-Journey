@@ -5,7 +5,8 @@ export default [{
     sourceType: "script",
     globals: Object.fromEntries([
       "document", "window", "fetch", "FormData", "URL", "setTimeout",
-      "setInterval", "clearInterval", "console"
+      "setInterval", "clearInterval", "clearTimeout", "console", "Governance", "Recording",
+      "URLSearchParams", "navigator", "MediaRecorder", "SpeechSynthesisUtterance", "Blob"
     ].map(name => [name, "readonly"]))
   },
   rules: {

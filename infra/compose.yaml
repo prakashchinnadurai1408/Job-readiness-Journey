@@ -67,7 +67,14 @@ services:
     restart: unless-stopped
     command: [uvicorn, backend.app.main:app, --host, 0.0.0.0, --port, '8000']
     environment:
+      # Required independently for all processes reading private data.
       DATABASE_URL: ${DATABASE_URL:?Set SQLAlchemy DATABASE_URL in .env}
+      DATA_ENCRYPTION_KEYS: ${DATA_ENCRYPTION_KEYS:-}
+      DATA_ENCRYPTION_PRIMARY: ${DATA_ENCRYPTION_PRIMARY:-}
+      REQUIRE_DATA_ENCRYPTION: ${REQUIRE_DATA_ENCRYPTION:-false}
+      REQUIRE_DATABASE_RLS: ${REQUIRE_DATABASE_RLS:-false}
+      PII_LOOKUP_SECRET: ${PII_LOOKUP_SECRET:-}
+      MEDIA_ROOT: /app/.data/media
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -79,6 +86,7 @@ services:
       CANDIDATE_TOKEN_SECRET: ${CANDIDATE_TOKEN_SECRET:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
       JD_QUESTIONS_PER_TEST: ${JD_QUESTIONS_PER_TEST:-10}
+      TRANSCRIPTION_GATEWAY_URL: ${TRANSCRIPTION_GATEWAY_URL:-}
       JOB_FEED_LICENSES_JSON: ${JOB_FEED_LICENSES_JSON:-}
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
@@ -86,6 +94,8 @@ services:
       MINIO_SECURE: "false"
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - recording_data:/app/.data/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -109,6 +119,12 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DATA_ENCRYPTION_KEYS: ${DATA_ENCRYPTION_KEYS:-}
+      DATA_ENCRYPTION_PRIMARY: ${DATA_ENCRYPTION_PRIMARY:-}
+      REQUIRE_DATA_ENCRYPTION: ${REQUIRE_DATA_ENCRYPTION:-false}
+      REQUIRE_DATABASE_RLS: ${REQUIRE_DATABASE_RLS:-false}
+      PII_LOOKUP_SECRET: ${PII_LOOKUP_SECRET:-}
+      EMBEDDING_GATEWAY_TOKEN: ${EMBEDDING_GATEWAY_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -135,7 +151,64 @@ services:
     healthcheck:
       disable: true
 
+  delivery-worker:
+    image: job-readiness-backend:local
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: [python, -m, backend.governance.delivery]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set SQLAlchemy DATABASE_URL in .env}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      DATA_ENCRYPTION_KEYS: ${DATA_ENCRYPTION_KEYS:-}
+      DATA_ENCRYPTION_PRIMARY: ${DATA_ENCRYPTION_PRIMARY:-}
+      REQUIRE_DATA_ENCRYPTION: ${REQUIRE_DATA_ENCRYPTION:-false}
+      REQUIRE_DATABASE_RLS: ${REQUIRE_DATABASE_RLS:-false}
+      PII_LOOKUP_SECRET: ${PII_LOOKUP_SECRET:-}
+      DELIVERY_ENABLED: ${DELIVERY_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      WHATSAPP_GATEWAY_URL: ${WHATSAPP_GATEWAY_URL:-}
+      WHATSAPP_GATEWAY_TOKEN: ${WHATSAPP_GATEWAY_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  media-worker:
+    image: job-readiness-backend:local
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: [python, -m, backend.governance.media]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set SQLAlchemy DATABASE_URL in .env}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      DATA_ENCRYPTION_KEYS: ${DATA_ENCRYPTION_KEYS:-}
+      DATA_ENCRYPTION_PRIMARY: ${DATA_ENCRYPTION_PRIMARY:-}
+      REQUIRE_DATA_ENCRYPTION: ${REQUIRE_DATA_ENCRYPTION:-false}
+      REQUIRE_DATABASE_RLS: ${REQUIRE_DATABASE_RLS:-false}
+      PII_LOOKUP_SECRET: ${PII_LOOKUP_SECRET:-}
+      MEDIA_ROOT: /app/.data/media
+      TRANSCRIPTION_ENABLED: ${TRANSCRIPTION_ENABLED:-false}
+      TRANSCRIPTION_GATEWAY_URL: ${TRANSCRIPTION_GATEWAY_URL:-}
+      TRANSCRIPTION_GATEWAY_TOKEN: ${TRANSCRIPTION_GATEWAY_TOKEN:-}
+    volumes:
+      - recording_data:/app/.data/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
 volumes:
   postgres_data:
   minio_data:
   metabase_data:
+  recording_data:

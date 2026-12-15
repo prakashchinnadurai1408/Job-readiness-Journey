@@ -34,7 +34,7 @@ def signed(body, path, timestamp=None, request_id=None):
 @pytest.fixture
 def endpoint(monkeypatch, tmp_path):
     from backend.automation import api
-    from db import schema_v2, schema_v3, schema_v4, schema_v5, schema_v8
+    from db import schema_v2, schema_v3, schema_v4, schema_v5, schema_v8, schema_v9
     from backend.ai.client import Completion
 
     class JourneyClient:
@@ -94,6 +94,7 @@ def endpoint(monkeypatch, tmp_path):
     schema_v4.metadata.create_all(engine)
     schema_v5.metadata.create_all(engine)
     schema_v8.metadata.create_all(engine)
+    schema_v9.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
     monkeypatch.setattr(api, "get_session_factory", lambda: factory)
     app = FastAPI()

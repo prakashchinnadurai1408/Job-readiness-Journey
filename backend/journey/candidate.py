@@ -15,6 +15,7 @@ from backend.app.core import get_db
 from backend.app.services import JourneyService
 from backend.candidate.api import candidate_identity
 from backend.journey.orchestration import enqueue
+from backend.governance.crypto import open_text, seal_text, open_json
 from db import schema_v1 as t
 from db.schema_v4 import interview_assignment
 from db.schema_v7 import event_inbox
@@ -77,6 +78,8 @@ def public_session(row):
 @router.get("")
 def dashboard(candidate_id=Depends(candidate_identity), db=Depends(get_db)):
     j = owned(db, candidate_id)
+    from backend.governance.reviews import held
+
     service = JourneyService(db)
     attempts = [
         dict(r)
@@ -118,6 +121,7 @@ def dashboard(candidate_id=Depends(candidate_identity), db=Depends(get_db)):
     ]
     return dict(
         journey=service.get_journey_summary(j["id"]),
+        review_pending=held(db, j["id"]),
         profile=service.get_candidate(candidate_id),
         psychometric=service.get_psychometric(j["id"]),
         attempts=attempts,
@@ -495,9 +499,14 @@ def event_status(
         .mappings()
         .first()
     )
-    if not row or json.loads(row["payload"]).get("journey_id") != str(j["id"]):
+    if not row or json.loads(open_text(row["payload"])).get("journey_id") != str(
+        j["id"]
+    ):
         raise HTTPException(404, "Event not found")
-    return {key: row[key] for key in ("id", "status", "status_code", "outcome")}
+    return {
+        key: open_json(row[key]) if key == "outcome" else row[key]
+        for key in ("id", "status", "status_code", "outcome")
+    }
 
 
 class Progress(BaseModel):
@@ -614,7 +623,7 @@ def submit_interview(
     if len(transcript) > 50000:
         raise HTTPException(413, "Interview transcript too long")
     if existing:
-        if existing["transcript"] != transcript:
+        if open_text(existing["transcript"]) != transcript:
             raise HTTPException(409, "Interview already submitted with other answers")
         return {"event_id": existing["event_id"]}
     event_id = enqueue(
@@ -635,7 +644,7 @@ def submit_interview(
             candidate_id=candidate_id,
             stage_attempt_id=value.stage_attempt_id,
             seq=value.seq,
-            transcript=transcript,
+            transcript=seal_text(transcript),
             consent_at=t.now(),
             event_id=event_id,
         )
@@ -652,11 +661,30 @@ def feedback(candidate_id=Depends(candidate_identity), db=Depends(get_db)):
         .where(t.stage_attempt.c.journey_id == j["id"])
         .order_by(t.interview_attempt.c.created_at.desc())
     ).mappings()
+    from db.schema_v9 import override
+
+    def human(row):
+        result = (
+            db.execute(
+                sa.select(override)
+                .where(override.c.interview_id == row["id"])
+                .order_by(override.c.created_at.desc())
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+        return {
+            "effective_score": result["score"] if result else row["overall_score"],
+            "human_dimensions": open_json(result["dimensions"]) if result else None,
+        }
+
     return [
         dict(
             r,
+            **human(r),
             dimensions=[
-                dict(d)
+                dict(d, evidence=open_text(d["evidence"]))
                 for d in db.execute(
                     sa.select(t.interview_dimension_score).where(
                         t.interview_dimension_score.c.interview_attempt_id == r["id"]

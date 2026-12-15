@@ -1,4 +1,5 @@
 """Authenticated durable publication; no canonical effects occur in HTTP requests."""
+
 import hashlib
 import hmac
 import os
@@ -17,6 +18,8 @@ from backend.app.core import get_session_factory
 from backend.automation.api import AutomationRequest
 from backend.automation.service import AutomationService
 from db.schema_v7 import event_inbox
+from db.schema_v9 import event_scope
+from backend.governance.crypto import seal_text, open_text, open_json
 
 router = APIRouter(prefix="/events", tags=["events"])
 MAX_BODY = 262144
@@ -34,9 +37,11 @@ def authenticate(request: Request):
     authorization = request.headers.get("authorization", "")
     scheme, _, supplied = authorization.partition(" ")
     if scheme.lower() != "bearer" or not hmac.compare_digest(
-            supplied.encode(), token.encode()):
-        raise HTTPException(401, "Invalid event credentials",
-                            headers={"WWW-Authenticate": "Bearer"})
+        supplied.encode(), token.encode()
+    ):
+        raise HTTPException(
+            401, "Invalid event credentials", headers={"WWW-Authenticate": "Bearer"}
+        )
 
 
 def canonical_id(value):
@@ -49,8 +54,20 @@ def canonical_id(value):
 
 
 def representation(row):
-    return jsonable_encoder({key: row[key] for key in (
-        "id", "status", "status_code", "outcome", "created_at", "claimed_at", "finished_at")})
+    return jsonable_encoder(
+        {
+            key: open_json(row[key]) if key == "outcome" else row[key]
+            for key in (
+                "id",
+                "status",
+                "status_code",
+                "outcome",
+                "created_at",
+                "claimed_at",
+                "finished_at",
+            )
+        }
+    )
 
 
 async def publication(request: Request, _=Depends(authenticate)):
@@ -78,14 +95,38 @@ def publish_event(value=Depends(publication)):
     event_id, text, digest = value
     try:
         with get_session_factory().begin() as db:
-            insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
-            created = db.execute(insert(event_inbox).values(
-                id=event_id, payload=text, payload_hash=digest).on_conflict_do_nothing(
-                    index_elements=["id"])).rowcount
-            row = db.execute(sa.select(event_inbox).where(
-                event_inbox.c.id == event_id)).mappings().one()
-            if row["payload_hash"] != digest or row["payload"] != text:
+            insert = (
+                sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
+            )
+            created = db.execute(
+                insert(event_inbox)
+                .values(id=event_id, payload=seal_text(text), payload_hash=digest)
+                .on_conflict_do_nothing(index_elements=["id"])
+            ).rowcount
+            row = (
+                db.execute(sa.select(event_inbox).where(event_inbox.c.id == event_id))
+                .mappings()
+                .one()
+            )
+            scope = (
+                db.execute(
+                    sa.select(event_scope).where(event_scope.c.event_id == event_id)
+                )
+                .mappings()
+                .first()
+            )
+            if row["payload_hash"] != digest or (
+                not (scope and scope["redacted_at"])
+                and open_text(row["payload"]) != text
+            ):
                 raise HTTPException(409, "Event ID already used for different content")
+            journey_id = EventRequest.model_validate_json(text).journey_id
+            if journey_id:
+                db.execute(
+                    insert(event_scope)
+                    .values(event_id=event_id, journey_id=journey_id)
+                    .on_conflict_do_nothing(index_elements=["event_id"])
+                )
             result = representation(row)
         return JSONResponse(status_code=202 if created else 200, content=result)
     except SQLAlchemyError:
@@ -97,8 +138,11 @@ def get_event(event_id: str):
     canonical_id(event_id)
     try:
         with get_session_factory()() as db:
-            row = db.execute(sa.select(event_inbox).where(
-                event_inbox.c.id == event_id)).mappings().first()
+            row = (
+                db.execute(sa.select(event_inbox).where(event_inbox.c.id == event_id))
+                .mappings()
+                .first()
+            )
             if row is None:
                 raise HTTPException(404, "Event not found")
             return representation(row)

@@ -22,6 +22,9 @@ from backend.journey.admin import router as journey_admin_router, staff_router
 from backend.journey.candidate import router as journey_candidate_router
 from backend.journey.reports import router as reports_router
 from backend.journey.integrations import router as integrations_router
+from backend.governance.api import router as governance_router
+from backend.governance.media import router as media_router
+from backend.governance.access import middleware as access_middleware
 from backend.app.core import init_db
 from backend.app.config import get_settings
 
@@ -43,6 +46,7 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+app.middleware("http")(access_middleware)
 
 # CORS middleware
 app.add_middleware(
@@ -73,7 +77,9 @@ app.include_router(journey_admin_router)
 app.include_router(staff_router)
 app.include_router(journey_candidate_router)
 app.include_router(reports_router)
+app.include_router(governance_router)
 app.include_router(integrations_router)
+app.include_router(media_router)
 
 
 @app.exception_handler(IntegrityError)
@@ -99,7 +105,7 @@ async def security_headers(request, call_next):
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Frame-Options"] = "DENY"
     if request.url.path.startswith(
-        ("/candidate", "/session", "/staff", "/admin", "/api")
+        ("/candidate", "/session", "/staff", "/admin", "/api", "/governance")
     ):
         response.headers["Cache-Control"] = "no-store"
     return response

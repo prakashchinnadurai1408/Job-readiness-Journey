@@ -9,6 +9,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from db import schema_v1 as t
 from db.schema_v7 import event_inbox
+from db.schema_v9 import event_scope
+from backend.governance.crypto import seal_text, open_text
 
 
 def enqueue(db, workflow, event, journey_id, data, key):
@@ -27,7 +29,7 @@ def enqueue(db, workflow, event, journey_id, data, key):
     insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
     db.execute(
         insert(event_inbox)
-        .values(id=event_id, payload=raw, payload_hash=digest)
+        .values(id=event_id, payload=seal_text(raw), payload_hash=digest)
         .on_conflict_do_nothing(index_elements=["id"])
     )
     existing = db.scalar(
@@ -35,6 +37,12 @@ def enqueue(db, workflow, event, journey_id, data, key):
     )
     if existing != digest:
         raise ValueError("Conflicting internal event identity")
+    if journey_id:
+        db.execute(
+            insert(event_scope)
+            .values(event_id=event_id, journey_id=journey_id)
+            .on_conflict_do_nothing(index_elements=["event_id"])
+        )
     return event_id
 
 
@@ -44,7 +52,7 @@ def followups(db, parent_id, outcome):
         .mappings()
         .one()
     )
-    payload = json.loads(row["payload"])
+    payload = json.loads(open_text(row["payload"]))
     workflow, journey = payload["workflow_id"], outcome.get("journey_id")
     if not journey or outcome.get("status") not in ("completed", "assigned"):
         return
@@ -93,7 +101,13 @@ def schedule(factory, limit=200):
         # scheduled early candidates cannot starve later candidates.
         cursor = None
         while created < limit:
-            stmt = sa.select(t.journey).order_by(t.journey.c.id).limit(limit)
+            stmt = (
+                sa.select(t.journey)
+                .join(t.candidate)
+                .where(t.candidate.c.name != "Erased candidate")
+                .order_by(t.journey.c.id)
+                .limit(limit)
+            )
             if cursor:
                 stmt = stmt.where(t.journey.c.id > cursor)
             rows = db.execute(stmt).mappings().all()

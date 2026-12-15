@@ -39,6 +39,9 @@ def ranked(service, limit=10):
     db, journey = service.db, service.j
     role = service.one(t.role, t.role.c.id == journey["target_role_id"])
     candidate = service.one(t.candidate, t.candidate.c.id == journey["candidate_id"])
+    from backend.governance.privacy import reveal
+
+    candidate = reveal(db, candidate)
     skills = db.execute(
         sa.select(t.skill.c.name, t.role_skill.c.weight)
         .join(t.role_skill, t.role_skill.c.skill_id == t.skill.c.id)
@@ -60,7 +63,19 @@ def ranked(service, limit=10):
     )
     details = {r["job_id"]: r for r in db.execute(sa.select(job_detail)).mappings()}
     ranked_jobs = []
+    from db.schema_v9 import job_feedback
+
+    feedback = {
+        str(r.job_id): r.relevant
+        for r in db.execute(
+            sa.select(job_feedback).where(
+                job_feedback.c.candidate_id == candidate["id"]
+            )
+        )
+    }
     for job in db.execute(sa.select(t.job_posting)).mappings():
+        if feedback.get(str(job["id"])) is False:
+            continue
         detail = details.get(job["id"])
         now = t.now()
         if job["posted_at"] and job["posted_at"] < now.date() - timedelta(days=30):
@@ -136,6 +151,9 @@ def ranked(service, limit=10):
             reasons.append("candidate location")
         if preference:
             reasons.append("saved preferences checked")
+        if feedback.get(str(job["id"])) is True:
+            score = min(Decimal(100), score + 5)
+            reasons.append("candidate marked relevant")
         ranked_jobs.append(
             (job, score, "; ".join(reasons), sorted(set(weights) - matched))
         )
@@ -150,7 +168,12 @@ def ranked(service, limit=10):
 
 
 def match(service, external=None):
-    jobs = ranked(service, 50 if external is not None else 10)
+    from backend.governance.semantic import configured, rank
+
+    config = configured(service.db)
+    jobs = ranked(service, 50 if external is not None or config.get("enabled") else 10)
+    if external is None and config.get("enabled") and jobs:
+        jobs = rank(service, jobs, config)
     if external is not None:
         from backend.automation.service import (
             require,
@@ -306,4 +329,31 @@ def dispatch(service):
         deliveries.append(str(delivery_id))
         seen.add(identity(job))
         remaining -= 1
+    if deliveries:
+        from backend.governance.delivery import queue_candidate
+        from uuid import UUID
+
+        rows = service.db.execute(
+            sa.select(
+                t.job_match.c.id,
+                t.job_posting.c.title,
+                t.job_posting.c.company,
+                t.job_posting.c.url,
+                t.job_match.c.reason,
+            )
+            .select_from(t.job_delivery.join(t.job_match).join(t.job_posting))
+            .where(t.job_delivery.c.id.in_([UUID(key) for key in deliveries]))
+        ).all()
+        text = "Your matched jobs:\n\n" + "\n\n".join(
+            f"{r.title} — {r.company}\n{r.reason}\n{r.url}" for r in rows
+        )
+        queue_candidate(
+            service.db,
+            service.j["candidate_id"],
+            service.j["id"],
+            text,
+            "jobs:" + ":".join(deliveries),
+            "jobs",
+            {"match_ids": [str(r.id) for r in rows]},
+        )
     return {"status": "completed", "channel": "in_app", "delivery_ids": deliveries}

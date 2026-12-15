@@ -1,4 +1,5 @@
 """HMAC-authenticated n8n endpoint; provider access is disabled by default."""
+
 import hashlib
 import hmac
 import os
@@ -26,6 +27,7 @@ MAX_BODY = 262144
 
 class AIRequest(Contract):
     input: dict
+    journey_id: UUID | None = None
     workflow: Annotated[str, Field(min_length=1, max_length=100)] | None = None
 
 
@@ -34,7 +36,9 @@ def get_ai_client():
         with get_session_factory()() as db:
             return configured_client(db)
     except (ValueError, SQLAlchemyError):
-        raise HTTPException(503, "AI provider configuration unavailable or disabled") from None
+        raise HTTPException(
+            503, "AI provider configuration unavailable or disabled"
+        ) from None
 
 
 async def signed_payload(request: Request) -> AIRequest:
@@ -64,6 +68,9 @@ async def signed_payload(request: Request) -> AIRequest:
         raise HTTPException(401, "Invalid webhook signature")
     request.state.ai_request_id = request_id
     request.state.ai_request_hash = hashlib.sha256(content).hexdigest()
+    from backend.governance.access import trusted_callback
+
+    trusted_callback()
     try:
         return AIRequest.model_validate_json(bytes(body))
     except (ValidationError, ValueError):
@@ -71,24 +78,45 @@ async def signed_payload(request: Request) -> AIRequest:
 
 
 @router.post("/{prompt_id}")
-def execute_prompt(prompt_id: str, request: Request, payload: AIRequest = Depends(signed_payload),
-                   client=Depends(get_ai_client)):
+def execute_prompt(
+    prompt_id: str,
+    request: Request,
+    payload: AIRequest = Depends(signed_payload),
+    client=Depends(get_ai_client),
+):
     try:
         get_prompt(prompt_id)
     except ValueError:
         raise HTTPException(404, "Unknown prompt ID") from None
     with get_session_factory()() as db:
+        if prompt_id == "P4" and payload.journey_id is None:
+            raise HTTPException(
+                422,
+                "Interview scoring requires a journey_id for private-data ownership",
+            )
         request_id = request.state.ai_request_id
-        cached = claim(db, request_id, request.state.ai_request_hash)
+        cached = claim(
+            db, request_id, request.state.ai_request_hash, payload.journey_id
+        )
         if cached is not None:
             return JSONResponse(status_code=cached[0], content=cached[1])
         status = 200
         try:
-            response = AIService(db, client).execute(prompt_id, payload.input, payload.workflow)
+            response = AIService(db, client).execute(
+                prompt_id,
+                payload.input,
+                payload.workflow,
+                journey_id=payload.journey_id,
+            )
         except AIExecutionError as exc:
             status = 502
-            response = {"detail": {"error": "AI execution failed", "route": "WF-14",
-                                   "run_ids": exc.run_ids}}
+            response = {
+                "detail": {
+                    "error": "AI execution failed",
+                    "route": "WF-14",
+                    "run_ids": exc.run_ids,
+                }
+            }
         except ValueError:
             status = 422
             response = {"detail": "Input does not match the prompt contract"}

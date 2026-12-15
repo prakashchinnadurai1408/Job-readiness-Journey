@@ -170,8 +170,10 @@ seed data, and threshold configuration controls.
 The database migration and local UI checks do not prove production PostgreSQL
 concurrency, provider connectivity, delivery to external recipients, load/SLA
 targets, privacy compliance or authenticated live UAT. Approved production content,
-external email/WhatsApp senders, voice/video engines, BI/report scheduling,
-disputed-score review/bias controls, institution database RLS, encryption/key
-management and consent/retention policies still require their respective delivery
-and operational acceptance. No source code change should be described as evidence
-that these are deployed or compliant.
+provider activation, PostgreSQL RLS execution, load/SLA evidence and authenticated
+live UAT remain deployment acceptance work. The messaging, recording, graphical
+reports, human review/fairness and privacy/retention implementation added on
+15 December 2026 is documented in [governed delivery](governed-delivery.md),
+including migration 0009, environment settings, provider contracts and evidence
+limits. No source code change should be described as evidence that these are
+deployed or compliant.

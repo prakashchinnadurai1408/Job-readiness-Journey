@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from backend.app.core import get_db
 from backend.app.rules import RulesConfig
 from db import schema_v1 as t
+from backend.governance.crypto import enabled
+from backend.governance.privacy import protect, put_vault, reveal
 
 
 class JourneyService:
@@ -22,16 +24,21 @@ class JourneyService:
         )
         if row is None:
             raise HTTPException(404, f"{table.name} not found")
-        return dict(row)
+        return reveal(self.db, row) if table is t.candidate else dict(row)
 
     def _insert(self, table, values):
         key = uuid4()
+        private = None
+        if table is t.candidate and enabled():
+            values, private = protect(self.db, key, values)
         self.db.execute(table.insert().values(id=key, created_at=t.now(), **values))
+        if private:
+            put_vault(self.db, key, private)
         return self._one(table, key)
 
     def _list(self, table, limit=50, offset=0, *conditions):
         return [
-            dict(r)
+            reveal(self.db, r) if table is t.candidate else dict(r)
             for r in self.db.execute(
                 sa.select(table)
                 .where(*conditions)
@@ -44,6 +51,9 @@ class JourneyService:
     def _update(self, table, key, data):
         self._one(table, key)
         values = data.model_dump(exclude_unset=True)
+        if table is t.candidate and values and enabled():
+            values, private = protect(self.db, key, values)
+            put_vault(self.db, key, private)
         if values:
             self.db.execute(table.update().where(table.c.id == key).values(**values))
         return self._one(table, key)

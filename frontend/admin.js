@@ -88,13 +88,11 @@ async function render() {
     method = "POST",
     list = [];
   if (resource === "dashboard") {
-    const [funnel, readiness, gaps] = await Promise.all(
-      ["funnel", "readiness", "skill-gaps"].map((v) =>
-        api("/api/v1/analytics/" + v),
-      ),
-    );
-    $("content").innerHTML =
-      `<section class="card"><h2>Journey funnel</h2>${table(funnel)}</section><section class="card"><h2>Readiness distribution</h2>${table(readiness)}</section><section class="card"><h2>Skill gaps</h2>${table(gaps)}</section>`;
+    await Governance.dashboard(api, token, $("content"));
+    return;
+  }
+  if (resource === "governance") {
+    await Governance.operations(api, token, $("content"));
     return;
   }
   if (resource === "institutions") {

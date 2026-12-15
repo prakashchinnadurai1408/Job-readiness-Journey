@@ -1,6 +1,7 @@
 """Transactional canonical workflows; external capabilities remain explicitly pending."""
 
 from dataclasses import asdict, fields
+from backend.governance.crypto import seal_json, open_json, seal_text
 from datetime import timezone, timedelta
 import math
 from decimal import Decimal, InvalidOperation
@@ -42,7 +43,7 @@ def execute_atomic(db, request_id, request_hash, workflow_id, payload, generate=
         if not claimed.rowcount:
             if row["status_code"] is None:
                 raise HTTPException(409, "Request requires reconciliation")
-            return row["status_code"], row["response"]
+            return row["status_code"], open_json(row["response"])
         status = 200
         try:
             with db.begin_nested():
@@ -56,7 +57,7 @@ def execute_atomic(db, request_id, request_hash, workflow_id, payload, generate=
         db.execute(
             automation_receipt.update()
             .where(automation_receipt.c.request_id == request_id)
-            .values(status_code=status, response=response)
+            .values(status_code=status, response=seal_json(response))
         )
     return status, response
 
@@ -128,6 +129,16 @@ class AutomationService:
         if "created_at" in table.c:
             values.setdefault("created_at", t.now())
         self.db.execute(table.insert().values(id=key, **values))
+        if table.name == "journey_notification":
+            from backend.governance.delivery import queue_candidate
+
+            queue_candidate(
+                self.db,
+                values["candidate_id"],
+                values["journey_id"],
+                values["message"],
+                "notification:" + str(key),
+            )
         return key
 
     def keys(self, data, required=(), optional=()):
@@ -207,6 +218,22 @@ class AutomationService:
                 .first()
             )
             require(self.j is not None, "Journey not found", 404)
+            candidate_name = self.db.scalar(
+                sa.select(t.candidate.c.name).where(
+                    t.candidate.c.id == self.j["candidate_id"]
+                )
+            )
+            require(
+                candidate_name != "Erased candidate",
+                "Candidate access has been erased",
+                410,
+            )
+            from backend.governance.reviews import held
+
+            require(
+                workflow in ("WF-10", "WF-13") or not held(self.db, self.j["id"]),
+                "Journey is held for a score review",
+            )
             config = (
                 self.db.execute(
                     sa.select(t.config_threshold)
@@ -615,17 +642,11 @@ class AutomationService:
                     interview_attempt_id=interview_id,
                     dimension=name,
                     score=entry["score"],
-                    evidence=entry["evidence"],
+                    evidence=seal_text(entry["evidence"]),
                 )
-            values = (
-                self.db.execute(
-                    sa.select(t.interview_attempt.c.overall_score).where(
-                        t.interview_attempt.c.stage_attempt_id == attempt_id
-                    )
-                )
-                .scalars()
-                .all()
-            )
+            from backend.governance.reviews import effective
+
+            values = [r["effective_score"] for r in effective(self.db, attempt_id)]
         if len(values) < 2:
             return {"status": "pending", "reason": "second_score_required"}
         require(len(values) == 2, "Invalid score count")
@@ -892,7 +913,7 @@ class AutomationService:
             .mappings()
             .first()
         )
-        if existing:
+        if existing and existing["status"] != "REGENERATE":
             return {
                 "status": "pending",
                 "plan_id": str(existing["id"]),
@@ -911,15 +932,9 @@ class AutomationService:
                 .all()
             )
         else:
-            values = (
-                self.db.execute(
-                    sa.select(t.interview_attempt.c.overall_score).where(
-                        t.interview_attempt.c.stage_attempt_id == attempt["id"]
-                    )
-                )
-                .scalars()
-                .all()
-            )
+            from backend.governance.reviews import effective
+
+            values = [r["effective_score"] for r in effective(self.db, attempt["id"])]
         require(len(values) == 2, "Stage scores incomplete")
         gate = (rules.jd_gate if track == "A" else rules.interview_gate)(*values, cfg)
         require(
@@ -941,18 +956,33 @@ class AutomationService:
         modules = self.rank_learning_modules(modules, attempt, track)
         if sum((m["hours"] for m in modules), Decimal(0)) < target:
             return {"status": "blocked", "reason": "insufficient_catalogue_hours"}
-        plan_id = self.add(
-            t.learning_plan,
-            journey_id=self.j["id"],
-            stage_attempt_id=attempt["id"],
-            track=track,
-            target_hours=target,
-            status="ASSIGNED",
-            due_date=(
-                t.now()
-                + timedelta(days=math.ceil(float(target / self.cfg.weekly_hours)) * 7)
-            ).date(),
-        )
+        due_date = (
+            t.now()
+            + timedelta(days=math.ceil(float(target / self.cfg.weekly_hours)) * 7)
+        ).date()
+        if existing:
+            plan_id = existing["id"]
+            self.db.execute(
+                t.learning_plan.update()
+                .where(t.learning_plan.c.id == plan_id)
+                .values(
+                    target_hours=target,
+                    status="ASSIGNED",
+                    quiz_passed=False,
+                    completed_at=None,
+                    due_date=due_date,
+                )
+            )
+        else:
+            plan_id = self.add(
+                t.learning_plan,
+                journey_id=self.j["id"],
+                stage_attempt_id=attempt["id"],
+                track=track,
+                target_hours=target,
+                status="ASSIGNED",
+                due_date=due_date,
+            )
         remaining = target
         allocated = Decimal(0)
         for seq, module in enumerate(modules, 1):
@@ -1026,15 +1056,38 @@ class AutomationService:
                 .first()
             )
             if profile:
-                dimensions = self.db.execute(
-                    sa.select(
-                        t.interview_dimension_score.c.dimension,
-                        sa.func.avg(t.interview_dimension_score.c.score),
+                from db.schema_v9 import override
+
+                measured = {}
+                for interview in self.db.execute(
+                    sa.select(t.interview_attempt.c.id).where(
+                        t.interview_attempt.c.stage_attempt_id == attempt["id"]
                     )
-                    .join(t.interview_attempt)
-                    .where(t.interview_attempt.c.stage_attempt_id == attempt["id"])
-                    .group_by(t.interview_dimension_score.c.dimension)
-                ).all()
+                ).scalars():
+                    human = self.db.scalar(
+                        sa.select(override.c.dimensions)
+                        .where(override.c.interview_id == interview)
+                        .order_by(override.c.created_at.desc(), override.c.id.desc())
+                        .limit(1)
+                    )
+                    values = (
+                        open_json(human).items()
+                        if human
+                        else self.db.execute(
+                            sa.select(
+                                t.interview_dimension_score.c.dimension,
+                                t.interview_dimension_score.c.score,
+                            ).where(
+                                t.interview_dimension_score.c.interview_attempt_id
+                                == interview
+                            )
+                        ).all()
+                    )
+                    for dimension, value in values:
+                        measured.setdefault(dimension, []).append(Decimal(str(value)))
+                dimensions = [
+                    (key, sum(values) / len(values)) for key, values in measured.items()
+                ]
                 for dimension, value in dimensions:
                     for key in profile["rubric_skills"].get(dimension, []):
                         key = identifier(key)

@@ -18,6 +18,7 @@ from db.schema_v5 import metadata as metadata_v5
 from db.schema_v6 import metadata as metadata_v6
 from db.schema_v7 import metadata as metadata_v7
 from db.schema_v8 import metadata as metadata_v8
+from db.schema_v9 import metadata as metadata_v9
 
 config = context.config
 
@@ -33,6 +34,7 @@ target_metadata = [
     metadata_v6,
     metadata_v7,
     metadata_v8,
+    metadata_v9,
 ]
 
 # Never use a checked-in database credential, including for offline SQL.

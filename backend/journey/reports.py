@@ -68,6 +68,10 @@ def report(
     db=Depends(get_db),
 ):
     j = owned(db, candidate_id)
+    from backend.governance.reviews import held
+
+    if certificate and held(db, j["id"]):
+        raise HTTPException(409, "Certification is held for score review")
     if certificate and j["state"] not in ("ROLE_FIT", "JOB_MATCHING"):
         raise HTTPException(409, "Role Fit is required for certification")
     service = JourneyService(db)
@@ -162,6 +166,9 @@ def redirect_job(
         or not hmac.compare_digest(signature, link_signature(delivery_id, expires))
     ):
         raise HTTPException(404, "Job link expired or invalid")
+    from backend.governance.access import trusted_callback
+
+    trusted_callback()
     row = db.execute(
         sa.select(t.job_posting.c.url)
         .select_from(t.job_delivery.join(t.job_match).join(t.job_posting))
@@ -169,6 +176,20 @@ def redirect_job(
     ).first()
     if not row:
         raise HTTPException(404, "Job link not found")
+    candidate = db.scalar(
+        sa.select(t.job_match.c.candidate_id)
+        .join(t.job_delivery)
+        .where(t.job_delivery.c.id == delivery_id)
+    )
+    j = (
+        db.execute(sa.select(t.journey).where(t.journey.c.candidate_id == candidate))
+        .mappings()
+        .first()
+    )
+    from backend.governance.reviews import held
+
+    if not j or j["state"] not in ("ROLE_FIT", "JOB_MATCHING") or held(db, j["id"]):
+        raise HTTPException(409, "Job readiness is held or no longer certified")
     url = urlsplit(row.url)
     if url.scheme not in ("https", "http") or not url.hostname or url.username:
         raise HTTPException(409, "Job URL is unavailable")
