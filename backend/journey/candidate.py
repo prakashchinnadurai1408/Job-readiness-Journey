@@ -19,6 +19,7 @@ from backend.governance.crypto import open_text, seal_text, open_json
 from db import schema_v1 as t
 from db.schema_v4 import interview_assignment
 from db.schema_v7 import event_inbox
+from backend.journey.external import external_stages, is_external
 from db.schema_v8 import (
     assessment_session as sessions,
     question,
@@ -120,6 +121,7 @@ def dashboard(candidate_id=Depends(candidate_identity), db=Depends(get_db)):
         )
     ]
     return dict(
+        external_stages=sorted(external_stages()),
         journey=service.get_journey_summary(j["id"]),
         review_pending=held(db, j["id"]),
         profile=service.get_candidate(candidate_id),
@@ -175,6 +177,10 @@ class Start(BaseModel):
 def start(value: Start, candidate_id=Depends(candidate_identity), db=Depends(get_db)):
     j = owned(db, candidate_id, True)
     definition = plan = attempt = None
+    if value.kind == "JD" and is_external("jd"):
+        raise HTTPException(
+            409, "Your JD assessments are in your PluginLive Assessments page"
+        )
     if value.kind == "PSYCHOMETRIC":
         if j["state"] != "REGISTERED" or value.definition_id or value.plan_id:
             raise HTTPException(409, "Psychometric is the first journey stage")
@@ -570,6 +576,7 @@ def interviews(candidate_id=Depends(candidate_identity), db=Depends(get_db)):
             ],
         )
         for r in rows
+        if not r["script"].get("external")  # taken in the external engine
     ]
 
 
@@ -586,6 +593,10 @@ def submit_interview(
     value: Interview, candidate_id=Depends(candidate_identity), db=Depends(get_db)
 ):
     j = owned(db, candidate_id, True)
+    if is_external("interview"):
+        raise HTTPException(
+            409, "Your AI interviews are in your PluginLive Assessments page"
+        )
     if any(not v.strip() or len(v) > 5000 for v in value.answers):
         raise HTTPException(422, "Each answer must contain 1 to 5000 characters")
     assignment = (

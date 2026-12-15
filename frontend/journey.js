@@ -149,7 +149,13 @@ function renderHome() {
       "Your role recommendations",
       `<div class="grid">${p.recommendations.map((r) => `<div><h3>${esc(r.role_name)} · ${Number(r.fit_pct).toFixed(1)}%</h3><p>${esc(r.why)}</p><p>${esc(r.strengths.join(" · "))}</p>${j.state === "PSYCHOMETRIC_DONE" ? `<button data-role="${esc(r.role_id)}">Choose this role</button>` : ""}</div>`).join("")}</div>`,
     );
-  if (j.state === "JD_ASSESSMENT")
+  const external = data.external_stages || [];
+  if (j.state === "JD_ASSESSMENT" && external.includes("jd"))
+    $("content").innerHTML += card(
+      "Your JD assessments",
+      "<p>Your two JD assessments are in your PluginLive account. Open <strong>Assessments</strong> in the student portal to take them; your result appears here once they are scored.</p>",
+    );
+  else if (j.state === "JD_ASSESSMENT")
     $("content").innerHTML += card(
       "Your JD assessments",
       data.definitions
@@ -358,10 +364,13 @@ async function renderInterviews() {
     api("/candidate/journey/interviews"),
     api("/candidate/journey/feedback"),
   ]);
+  const externalInterview = (data?.external_stages || []).includes("interview");
   $("content").innerHTML =
     card(
       "Role-specific interviews",
-      "<p>Answer each question in text. Your responses are scored against role knowledge, problem solving, communication, STAR structure and presence, with evidence from your answers.</p>",
+      externalInterview
+        ? "<p>Your two AI interviews are in your PluginLive account. Open <strong>Assessments</strong> in the student portal to take them; your feedback appears here once they are scored.</p>"
+        : "<p>Answer each question in text. Your responses are scored against role knowledge, problem solving, communication, STAR structure and presence, with evidence from your answers.</p>",
     ) +
     scripts
       .filter((r) => !r.closed)

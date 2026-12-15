@@ -251,3 +251,67 @@ def ranking_context(payload: AutomationRequest = Depends(signed_payload)):
     return JSONResponse(
         content=jsonable_encoder(result), headers={"Cache-Control": "no-store"}
     )
+
+
+@router.post("/readiness/poll")
+def readiness(payload: AutomationRequest = Depends(signed_payload)):
+    """Latest readiness per journey for an external ATS (keyset-paged, no PII).
+
+    Returns candidate_id (the caller maps it to its own person), state, target role,
+    latest Readiness Index/band and when the journey last changed.
+    """
+    if (
+        payload.event != "readiness.requested"
+        or payload.journey_id is not None
+        or set(payload.data) - {"limit", "after_id"}
+    ):
+        raise HTTPException(
+            422, "Expected readiness.requested with optional limit and after_id"
+        )
+    limit = payload.data.get("limit", 100)
+    if type(limit) is not int or not 1 <= limit <= 200:
+        raise HTTPException(422, "limit must be between 1 and 200")
+    try:
+        cursor = (
+            UUID(payload.data["after_id"]) if payload.data.get("after_id") else None
+        )
+    except (ValueError, TypeError):
+        raise HTTPException(422, "Invalid readiness cursor") from None
+    with get_session_factory()() as db:
+        stmt = sa.select(t.journey, t.role.c.name.label("role_name")).outerjoin(
+            t.role, t.role.c.id == t.journey.c.target_role_id
+        )
+        if cursor:
+            stmt = stmt.where(t.journey.c.id > cursor)
+        rows = db.execute(stmt.order_by(t.journey.c.id).limit(limit)).mappings().all()
+        items = []
+        for row in rows:
+            latest = (
+                db.execute(
+                    sa.select(t.readiness_snapshot)
+                    .where(t.readiness_snapshot.c.journey_id == row["id"])
+                    .order_by(t.readiness_snapshot.c.created_at.desc())
+                    .limit(1)
+                )
+                .mappings()
+                .first()
+            )
+            items.append(
+                dict(
+                    journey_id=row["id"],
+                    candidate_id=row["candidate_id"],
+                    state=row["state"],
+                    target_role_id=row["target_role_id"],
+                    target_role=row["role_name"],
+                    job_ready=row["state"] in ("ROLE_FIT", "JOB_MATCHING"),
+                    ri=float(latest["ri"]) if latest else None,
+                    band=latest["band"] if latest else None,
+                    updated_at=row["updated_at"],
+                )
+            )
+    return JSONResponse(
+        content=jsonable_encoder(
+            dict(items=items, next_after_id=str(rows[-1]["id"]) if len(rows) == limit else None)
+        ),
+        headers={"Cache-Control": "no-store"},
+    )

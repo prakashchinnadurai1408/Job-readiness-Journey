@@ -802,6 +802,25 @@ class AutomationService:
         )
 
     def assign_interviews(self, attempt_id):
+        from backend.journey.external import is_external
+
+        if is_external("interview"):
+            # The external engine writes and scores the interviews. Record two
+            # placeholder assignments (no AI call) so its signed callbacks can be
+            # matched by scenario_id; the provenance row says no model was used.
+            run = self.add(
+                t.ai_run, workflow="WF-06", prompt_id="EXTERNAL", prompt_version="1",
+                model="external-engine", input_hash=str(attempt_id),
+                output={"external": True}, latency_ms=0, input_tokens=0, output_tokens=0,
+            )
+            assignments = []
+            for seq in (1, 2):
+                scenario = f"external:{attempt_id}:{seq}"
+                self.add(interview_assignment, stage_attempt_id=attempt_id, seq=seq,
+                         scenario_id=scenario, run_id=run,
+                         script={"external": True, "questions": []})
+                assignments.append({"seq": seq, "scenario_id": scenario, "external": True})
+            return assignments
         require(self.generate is not None, "AI generation is not configured", 503)
         role = self.one(t.role, t.role.c.id == self.j["target_role_id"])
         from db.schema_v8 import role_profile
