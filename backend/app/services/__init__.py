@@ -280,13 +280,22 @@ class JourneyService:
             .mappings()
             .all()
         )
+        from backend.journey.lms import module_id as lms_module_id
+
+        items = [
+            dict(
+                r,
+                week_no=r["week_no"] or 1,
+                reason="Targeted skill gap",
+                lms=lms_module_id(r["content_url"]) is not None,
+            )
+            for r in rows
+        ]
         return dict(
             plan,
             plan_id=plan["id"],
-            items=[
-                dict(r, week_no=r["week_no"] or 1, reason="Targeted skill gap")
-                for r in rows
-            ],
+            lms=any(i["lms"] for i in items),
+            items=items,
             total_hours=sum(float(r["hours"]) for r in rows),
             expected_gain_points=0,
         )

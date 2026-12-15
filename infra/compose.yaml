@@ -96,6 +96,15 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
       MINIO_SECURE: "false"
+      # LMS V1 learning integration (backend/journey/lms.py); unset = not used.
+      LMS_V1_APP_URL: ${LMS_V1_APP_URL:-}
+      LMS_V1_FUNCTIONS_URL: ${LMS_V1_FUNCTIONS_URL:-}
+      LMS_V1_ANON_KEY: ${LMS_V1_ANON_KEY:-}
+      LMS_V1_BRIDGE_SECRET: ${LMS_V1_BRIDGE_SECRET:-}
+    # ponytail: lets a co-hosted LMS V1 (same box, no hairpin NAT) be reached by its public name.
+    # Unset = a harmless placeholder; drop once LMS V1 is reachable directly.
+    extra_hosts:
+      - "${LMS_V1_HOST_ALIAS:-lms-v1.invalid}:host-gateway"
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
@@ -136,6 +145,38 @@ services:
       postgres:
         condition: service_healthy
     # The shared backend image probes HTTP; the worker has no HTTP listener.
+    healthcheck:
+      disable: true
+
+  lms-sync-worker:
+    image: job-readiness-backend:local
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: [python, -m, backend.journey.lms]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set SQLAlchemy DATABASE_URL in .env}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      DATA_ENCRYPTION_KEYS: ${DATA_ENCRYPTION_KEYS:-}
+      DATA_ENCRYPTION_PRIMARY: ${DATA_ENCRYPTION_PRIMARY:-}
+      REQUIRE_DATA_ENCRYPTION: ${REQUIRE_DATA_ENCRYPTION:-false}
+      REQUIRE_DATABASE_RLS: ${REQUIRE_DATABASE_RLS:-false}
+      PII_LOOKUP_SECRET: ${PII_LOOKUP_SECRET:-}
+      LMS_SYNC_SECONDS: ${LMS_SYNC_SECONDS:-300}
+      # LMS V1 learning integration (backend/journey/lms.py); unset = not used.
+      LMS_V1_APP_URL: ${LMS_V1_APP_URL:-}
+      LMS_V1_FUNCTIONS_URL: ${LMS_V1_FUNCTIONS_URL:-}
+      LMS_V1_ANON_KEY: ${LMS_V1_ANON_KEY:-}
+      LMS_V1_BRIDGE_SECRET: ${LMS_V1_BRIDGE_SECRET:-}
+    # ponytail: lets a co-hosted LMS V1 (same box, no hairpin NAT) be reached by its public name.
+    # Unset = a harmless placeholder; drop once LMS V1 is reachable directly.
+    extra_hosts:
+      - "${LMS_V1_HOST_ALIAS:-lms-v1.invalid}:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: [lms]
     healthcheck:
       disable: true
 

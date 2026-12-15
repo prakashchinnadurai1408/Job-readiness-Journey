@@ -10,6 +10,7 @@ from typing import Literal
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from backend.app.core import get_db
 from backend.app.services import JourneyService
@@ -20,6 +21,7 @@ from db import schema_v1 as t
 from db.schema_v4 import interview_assignment
 from db.schema_v7 import event_inbox
 from backend.journey.external import external_stages, is_external
+from backend.journey import lms
 from db.schema_v8 import (
     assessment_session as sessions,
     question,
@@ -542,6 +544,9 @@ def progress(
     )
     if not row:
         raise HTTPException(404, "Active learning item not found")
+    module = JourneyService(db)._one(t.learning_module, row["module_id"])
+    if lms.module_id(module["content_url"]):
+        raise HTTPException(409, "Progress for this module is read from LMS V1")
     if value.progress_pct < row["progress_pct"]:
         raise HTTPException(409, "Progress cannot decrease")
     db.execute(
@@ -553,6 +558,32 @@ def progress(
         )
     )
     return {"progress_pct": value.progress_pct}
+
+
+@router.post("/learning/{item_id}/launch")
+def launch_learning(
+    item_id: UUID, candidate_id=Depends(candidate_identity), db=Depends(get_db)
+):
+    """One-time LMS V1 sign-in link that opens this plan module (no second login)."""
+    j = owned(db, candidate_id)
+    content_url = db.scalar(
+        sa.select(t.learning_module.c.content_url)
+        .select_from(t.learning_plan_item.join(t.learning_plan).join(t.learning_module))
+        .where(
+            t.learning_plan_item.c.id == item_id,
+            t.learning_plan.c.journey_id == j["id"],
+        )
+    )
+    module_id = lms.module_id(content_url)
+    if not module_id:
+        raise HTTPException(404, "LMS V1 learning module not found")
+    try:
+        url = lms.launch_url(db, candidate_id, module_id)
+    except lms.LmsError as exc:
+        if exc.user_facing:
+            raise HTTPException(409, exc.message) from None
+        raise HTTPException(502, "LMS V1 is not reachable right now. Please try again.") from None
+    return JSONResponse({"url": url}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/interviews")

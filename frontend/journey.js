@@ -341,7 +341,7 @@ function renderLearning() {
   }
   $("content").innerHTML = card(
     `Track ${p.track} · ${Number(p.target_hours).toFixed(1)} hours`,
-    `<p>Due ${esc(p.due_date || "To be scheduled")} · ${esc(p.status)}</p>${p.items.map((item) => `<article class="card"><span class="badge">Week ${item.week_no || 1}</span><h3>${esc(item.title)}</h3><p>${esc(item.skill_name)} · ${item.hours} hours</p><progress max="100" value="${item.progress_pct}"></progress><p>${item.progress_pct}% complete</p>${item.content_url && /^https:\/\//i.test(item.content_url) ? `<a class="button" href="${esc(item.content_url)}" target="_blank" rel="noopener noreferrer">Open learning module</a>` : ""}${p.status !== "COMPLETED" ? `<label>Progress (%)<input type="number" min="${item.progress_pct}" max="100" value="${item.progress_pct}" id="progress-${item.id}"></label><button data-progress="${item.id}">Save progress</button>` : ""}</article>`).join("")}${p.status !== "COMPLETED" ? '<button class="primary" id="quiz">Take learning check</button>' : "<p>Your next attempt unlocks after the learning requirement and cooldown are met.</p>"}`,
+    `<p>Due ${esc(p.due_date || "To be scheduled")} · ${esc(p.status)}</p>${p.items.map((item) => `<article class="card"><span class="badge">Week ${item.week_no || 1}</span><h3>${esc(item.title)}</h3><p>${esc(item.skill_name)} · ${item.hours} hours</p><progress max="100" value="${item.progress_pct}"></progress><p>${item.progress_pct}% complete</p>${item.lms ? `<button class="primary" data-launch="${item.id}">Start learning</button><p class="muted">Opens in LMS V1, already signed in. Your progress updates here automatically.</p>` : `${item.content_url && /^https:\/\//i.test(item.content_url) ? `<a class="button" href="${esc(item.content_url)}" target="_blank" rel="noopener noreferrer">Open learning module</a>` : ""}${p.status !== "COMPLETED" ? `<label>Progress (%)<input type="number" min="${item.progress_pct}" max="100" value="${item.progress_pct}" id="progress-${item.id}"></label><button data-progress="${item.id}">Save progress</button>` : ""}`}</article>`).join("")}${p.status === "COMPLETED" ? "<p>Your next attempt unlocks after the learning requirement and cooldown are met.</p>" : p.lms ? "<p>Your learning check is the module quizzes in LMS V1: an average of 80% or more on the modules you attempt.</p>" : '<button class="primary" id="quiz">Take learning check</button>'}`,
   );
   document.querySelectorAll("[data-progress]").forEach(
     (b) =>
@@ -353,6 +353,17 @@ function renderLearning() {
             { progress_pct: Number($(`progress-${b.dataset.progress}`).value) },
           );
           await load();
+        })),
+  );
+  document.querySelectorAll("[data-launch]").forEach(
+    (b) =>
+      (b.onclick = () =>
+        action(async () => {
+          const { url } = await api(
+            `/candidate/journey/learning/${b.dataset.launch}/launch`,
+            "POST",
+          );
+          window.location.assign(url);
         })),
   );
   $("quiz")?.addEventListener("click", () =>

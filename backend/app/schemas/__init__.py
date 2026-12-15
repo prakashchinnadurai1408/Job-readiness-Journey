@@ -134,6 +134,7 @@ class LearningPlanItem(BaseModel):
     reason: str
     progress_pct: float = 0
     content_url: Optional[str] = None
+    lms: bool = False  # LMS V1 module: opened via launch, progress synced from LMS V1
 
 
 class LearningPlan(BaseModel):
@@ -146,6 +147,7 @@ class LearningPlan(BaseModel):
     items: list[LearningPlanItem]
     total_hours: float
     expected_gain_points: float
+    lms: bool = False
 
 
 class LearningCompleteRequest(BaseModel):
