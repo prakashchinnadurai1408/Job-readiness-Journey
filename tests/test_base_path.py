@@ -18,3 +18,8 @@ def test_base_script_derives_mount_point_from_its_own_url():
     js = (FRONTEND / "base.js").read_text()
     assert 'new URL("..", document.currentScript.src)' in js
     assert '!input.startsWith("//")' in js  # protocol-relative URLs are left alone
+
+
+def test_psychometric_page_credits_onet():
+    js = (FRONTEND / "journey.js").read_text()
+    assert "O*NET Career Exploration Tools" in js and "by-nd/4.0" in js

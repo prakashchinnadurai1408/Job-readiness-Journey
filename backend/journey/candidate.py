@@ -194,7 +194,11 @@ def start(value: Start, candidate_id=Depends(candidate_identity), db=Depends(get
         )
         if taken:
             raise HTTPException(409, "Psychometric already completed within 90 days")
-        bank, duration, count = "psychometric", 45, 100
+        # Size/time are deployment settings: the bank must be served whole so every
+        # dimension group appears (e.g. 142 with the 60-item O*NET Interest Profiler).
+        bank = "psychometric"
+        duration = min(180, max(1, int(os.getenv("PSYCHOMETRIC_MINUTES", "45"))))
+        count = min(300, max(1, int(os.getenv("PSYCHOMETRIC_QUESTIONS", "100"))))
     elif value.kind == "JD":
         if j["state"] != "JD_ASSESSMENT" or not value.definition_id or value.plan_id:
             raise HTTPException(409, "JD assessments are locked")
