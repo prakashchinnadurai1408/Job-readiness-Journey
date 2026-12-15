@@ -92,8 +92,13 @@ role_recommendation = table("role_recommendation", fk("psychometric_id", "psycho
                            fk("role_id", "role.id"), sa.Column("rank", sa.Integer, nullable=False),
                            number("fit_pct"), text("rationale", True),
                            sa.Column("selected", sa.Boolean, nullable=False, server_default=sa.false()),
-                           sa.UniqueConstraint("psychometric_id", "rank"),
-                           sa.UniqueConstraint("psychometric_id", "role_id"),
+                           # Explicit names: the naming convention only uses the first
+                           # column, so both would be "uq_role_recommendation_psychometric_id",
+                           # which PostgreSQL rejects as a duplicate relation.
+                           sa.UniqueConstraint("psychometric_id", "rank",
+                                               name="uq_role_recommendation_rank"),
+                           sa.UniqueConstraint("psychometric_id", "role_id",
+                                               name="uq_role_recommendation_role"),
                            sa.CheckConstraint("rank BETWEEN 1 AND 3", name="top_three"),
                            check_score("fit_pct"))
 jd_assessment_def = table("jd_assessment_def", fk("role_id", "role.id"),

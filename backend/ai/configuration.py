@@ -8,7 +8,7 @@ from typing import Literal
 import sqlalchemy as sa
 from pydantic import Field, model_validator
 
-from backend.ai.client import Client, ClaudeClient, GeminiClient
+from backend.ai.client import ClaudeClient, Client, GatewayClient, GeminiClient
 from backend.ai.contracts import Contract
 from db.schema_v6 import llm_config
 
@@ -82,6 +82,11 @@ def configured_client(db) -> Client | ClientChain:
     config = load_config(db)
     if not config.enabled:
         raise ValueError("Journey AI is disabled")
+    # A configured LLM gateway is the only path: it owns models and fallbacks,
+    # so the database provider/model choice is ignored and no direct key is used.
+    gateway = os.environ.get("LLM_GATEWAY_URL", "")
+    if gateway.strip():
+        return GatewayClient(gateway, os.environ.get("LLM_GATEWAY_KEY", ""))
 
     def resolve(provider):
         # The validated reference can only name the matching provider's allowlisted key.

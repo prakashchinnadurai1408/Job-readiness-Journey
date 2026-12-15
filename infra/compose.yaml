@@ -78,6 +78,8 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_GATEWAY_URL: ${LLM_GATEWAY_URL:-}
+      LLM_GATEWAY_KEY: ${LLM_GATEWAY_KEY:-}
       ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?Set ADMIN_API_TOKEN in .env}
       EVENT_PUBLISH_TOKEN: ${EVENT_PUBLISH_TOKEN:?Set EVENT_PUBLISH_TOKEN in .env}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
@@ -93,7 +95,7 @@ services:
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
       MINIO_SECURE: "false"
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
       - recording_data:/app/.data/media
     depends_on:
@@ -125,6 +127,8 @@ services:
       REQUIRE_DATABASE_RLS: ${REQUIRE_DATABASE_RLS:-false}
       PII_LOOKUP_SECRET: ${PII_LOOKUP_SECRET:-}
       EMBEDDING_GATEWAY_TOKEN: ${EMBEDDING_GATEWAY_TOKEN:-}
+      LLM_GATEWAY_URL: ${LLM_GATEWAY_URL:-}
+      LLM_GATEWAY_KEY: ${LLM_GATEWAY_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

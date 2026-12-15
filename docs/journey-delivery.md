@@ -33,6 +33,28 @@ content. Administrators must supply approved psychometric instruments, JD items,
 learning checks and licensed content URLs. Assessment scores are readiness
 guidance, not validated employment-selection instruments or a placement guarantee.
 
+## Central LLM gateway (LiteLLM)
+
+Set `LLM_GATEWAY_URL` (OpenAI-compatible base URL ending in `/v1`) and
+`LLM_GATEWAY_KEY` (a service virtual key) on the API and the event worker. When
+the URL is set, the gateway is the **only** AI path: each prompt calls one stable
+task and the gateway policy owns physical models, provider keys, reasoning,
+per-attempt timeouts and fallbacks. The provider/model saved in Admin LLM Config
+is ignored and no direct provider key is read; the admin on/off switch still applies.
+
+| Prompt | Gateway task |
+|---|---|
+| P1 role recommendation | `pl/jr-role-rationale` |
+| P2 learning plan | `pl/jr-learning-plan` |
+| P3 interview questions | `pl/jr-interview-questions` |
+| P4 interview scoring | `pl/jr-interview-score` |
+| P5 readiness narrative | `pl/jr-narrative` |
+| P6 job re-rank | `pl/jr-job-rerank` |
+
+Requests send the prompt's JSON schema (`response_format: json_schema`) and the
+service still validates every output. The audit row records the serving model from
+the `x-litellm-model-group` response header.
+
 ## Delivered candidate behavior
 
 - Sign-in uses hashed passwords, expiring signed sessions and persisted role/scope
