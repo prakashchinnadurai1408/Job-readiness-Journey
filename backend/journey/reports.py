@@ -150,7 +150,9 @@ def job_link(
     _one(db, candidate_id, delivery_id)
     expiry = int(time.time()) + 7 * 86400
     return {
-        "path": f"/go/{delivery_id}?expires={expiry}&signature={link_signature(delivery_id,expiry)}"
+        # APP_BASE_PATH: public mount point when served behind a path prefix (e.g. /journey).
+        "path": os.getenv("APP_BASE_PATH", "").rstrip("/")
+        + f"/go/{delivery_id}?expires={expiry}&signature={link_signature(delivery_id,expiry)}"
     }
 
 
