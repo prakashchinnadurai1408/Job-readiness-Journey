@@ -169,7 +169,13 @@ def active_plans(db, limit, after=None):
         .join(t.journey, t.journey.c.id == t.learning_plan.c.journey_id)
         .where(
             t.learning_plan.c.status.in_(("ASSIGNED", "IN_PROGRESS")),
-            t.journey.c.state == sa.literal("LEARNING_") + t.learning_plan.c.track,
+            # journey.state is an enum on PostgreSQL: compare literals, not a built string.
+            sa.or_(
+                *(
+                    sa.and_(t.learning_plan.c.track == track, t.journey.c.state == "LEARNING_" + track)
+                    for track in ("A", "B")
+                )
+            ),
         )
         .order_by(t.learning_plan.c.id)
         .limit(limit)
