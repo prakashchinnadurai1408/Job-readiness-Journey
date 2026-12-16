@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Your Job Readiness Journey</title>
+    <title>Job Readiness Journey</title>
     <link rel="stylesheet" href="assets/journey.css" />
     <script src="assets/base.js"></script>
     <script src="assets/governance.js" defer></script>
@@ -11,26 +11,17 @@
     <script src="assets/journey.js" defer></script>
   </head>
   <body>
-    <header>
-      <a href="./" class="brand">Job Readiness <span>Journey</span></a>
-      <nav aria-label="Main navigation" id="navigation" hidden>
-        <button data-page="home">Overview</button
-        ><button data-page="learning">Learning</button
-        ><button data-page="interviews">Interviews</button
-        ><button data-page="jobs">Jobs</button
-        ><button data-page="preferences">Preferences</button
-        ><button data-page="privacy">Consent and reviews</button
-        ><button id="logout">Sign out</button>
-      </nav>
-    </header>
-    <main>
-      <div id="message" role="status" aria-live="polite"></div>
-      <section id="login" class="card narrow">
-        <p class="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p>
-        <h1>Build your path to job ready.</h1>
-        <p>
-          Assess your strengths, develop your skills, and find roles that fit.
+    <section id="login" class="login-screen">
+      <div class="card login-card">
+        <span class="brand"
+          ><span class="brand-mark" aria-hidden="true">JR</span>Job
+          Readiness</span
+        >
+        <h1>Sign in to your journey</h1>
+        <p class="muted">
+          Assess your strengths, build your skills and find roles that fit.
         </p>
+        <div id="login-message" role="status" aria-live="polite"></div>
         <form id="login-form">
           <label
             >Email<input
@@ -46,23 +37,66 @@
               required /></label
           ><button class="primary">Sign in</button>
         </form>
-        <p class="muted">
-          Your institution provides your account. Contact your administrator if
-          you need access.
+        <p class="muted login-foot">
+          Your institution provides your account. Contact your placement
+          officer if you need access.
         </p>
-        <a href="admin">Administration</a>
-      </section>
-      <section id="workspace" hidden>
-        <div class="toolbar">
-          <div>
-            <p class="eyebrow">YOUR READINESS JOURNEY</p>
-            <h1 id="page-title">Overview</h1>
-          </div>
-          <button id="refresh">Refresh progress</button>
+      </div>
+      <a href="admin" class="muted">Administrator sign-in</a>
+    </section>
+
+    <div id="workspace" class="shell" hidden>
+      <aside class="sidebar" id="sidebar" aria-label="Main menu">
+        <span class="brand"
+          ><span class="brand-mark" aria-hidden="true">JR</span>Job
+          Readiness</span
+        >
+        <nav id="navigation">
+          <button class="nav-item" data-page="home">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z" /></svg>Overview
+          </button>
+          <button class="nav-item" data-page="learning">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z" /></svg>Learning
+          </button>
+          <button class="nav-item" data-page="interviews">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5" /></svg>Interviews
+          </button>
+          <button class="nav-item" data-page="jobs">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /></svg>Jobs
+          </button>
+          <button class="nav-item" data-page="preferences">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>Preferences
+          </button>
+          <button class="nav-item" data-page="privacy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>Privacy and reviews
+          </button>
+        </nav>
+        <div class="sidebar-foot">
+          <p class="who" id="user-name"></p>
+          <button class="nav-item" id="logout">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></svg>Sign out
+          </button>
         </div>
-        <div id="content" aria-live="polite"></div>
-      </section>
-    </main>
-    <footer>One step closer to your next opportunity.</footer>
+      </aside>
+      <div class="scrim" id="scrim" hidden></div>
+      <div class="content-area">
+        <header class="topbar">
+          <button
+            id="menu-toggle"
+            class="icon-button"
+            aria-label="Open menu"
+            aria-controls="sidebar"
+            aria-expanded="false"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+          </button>
+          <h1 id="page-title">Overview</h1>
+        </header>
+        <main class="page">
+          <div id="message" role="status" aria-live="polite"></div>
+          <div id="content" aria-live="polite"></div>
+        </main>
+      </div>
+    </div>
   </body>
 </html>

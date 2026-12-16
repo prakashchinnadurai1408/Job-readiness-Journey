@@ -137,6 +137,18 @@ class Subscription(Strict):
     weekly_reports: bool = Field(strict=True)
 
 
+@router.get("/staff/report-subscription")
+def subscription(user=Depends(principal), db=Depends(get_db)):
+    if user["role"] != "tpo":
+        raise HTTPException(403, "TPO access required")
+    value = db.scalar(
+        sa.select(account_private.c.weekly_reports).where(
+            account_private.c.account_id == user["id"]
+        )
+    )
+    return {"weekly_reports": bool(value)}
+
+
 @router.put("/staff/report-subscription")
 def subscribe(value: Subscription, user=Depends(principal), db=Depends(get_db)):
     if user["role"] != "tpo":

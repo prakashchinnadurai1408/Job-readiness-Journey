@@ -95,6 +95,8 @@ def cohort(
     )
     query = sa.select(
         t.journey,
+        t.candidate.c.name.label("candidate_name"),
+        t.batch.c.id.label("batch_id"),
         t.batch.c.name.label("batch"),
         t.batch.c.branch,
         t.role.c.name.label("role"),
@@ -138,6 +140,11 @@ def cohort(
             dict(
                 journey_id=str(row["id"]),
                 candidate_reference=str(row["candidate_id"]),
+                # Staff see their own institution's students by name (scope() limits
+                # TPO/mentor queries to their institution); email stays out.
+                candidate_name=row["candidate_name"],
+                batch_id=str(row["batch_id"]),
+                role_id=str(row["target_role_id"]) if row["target_role_id"] else None,
                 batch=row["batch"],
                 branch=row["branch"],
                 role=row["role"],

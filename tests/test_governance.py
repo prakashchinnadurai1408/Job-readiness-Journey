@@ -83,6 +83,8 @@ def test_consent_delivery_reconciliation_and_reports(platform):
     assert result.status_code == 200, result.text
     data = result.json()
     assert data["summary"]["candidates"] == 1
+    assert data["candidates"][0]["candidate_name"] == candidate["name"]
+    assert data["candidates"][0]["batch_id"] == candidate["batch_id"]
     assert "candidate@example.test" not in result.text
     assert client.get("/governance/analytics", headers=auth).status_code == 403
     pdf = client.get("/governance/exports/pdf", headers=ADMIN)
@@ -480,6 +482,9 @@ def test_staff_report_scope_and_weekly_subscription(platform):
     )
     assert delivery.schedule_reports(factory) == 1
     assert delivery.schedule_reports(factory) == 1
+    assert client.get("/staff/report-subscription", headers=auth).json() == {
+        "weekly_reports": True
+    }
     with factory() as db:
         assert db.scalar(sa.select(sa.func.count()).select_from(outbox)) == 1
     request(
@@ -487,6 +492,9 @@ def test_staff_report_scope_and_weekly_subscription(platform):
     )
     with factory() as db:
         assert db.scalar(sa.select(outbox.c.status)) == "cancelled"
+    assert client.get("/staff/report-subscription", headers=auth).json() == {
+        "weekly_reports": False
+    }
 
 
 def test_report_uses_first_role_fit_audit_and_unknown_skill_gaps(platform):
