@@ -22,6 +22,7 @@ from backend.journey.admin import router as journey_admin_router, staff_router
 from backend.journey.candidate import router as journey_candidate_router
 from backend.journey.reports import router as reports_router
 from backend.journey.integrations import router as integrations_router
+from backend.journey.portal import router as portal_router
 from backend.governance.api import router as governance_router
 from backend.governance.media import router as media_router
 from backend.governance.access import middleware as access_middleware
@@ -77,6 +78,7 @@ app.include_router(journey_admin_router)
 app.include_router(staff_router)
 app.include_router(journey_candidate_router)
 app.include_router(reports_router)
+app.include_router(portal_router)
 app.include_router(governance_router)
 app.include_router(integrations_router)
 app.include_router(media_router)

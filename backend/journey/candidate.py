@@ -80,6 +80,11 @@ def public_session(row):
 
 @router.get("")
 def dashboard(candidate_id=Depends(candidate_identity), db=Depends(get_db)):
+    return read_model(db, candidate_id)
+
+
+def read_model(db, candidate_id):
+    """The candidate's whole journey: shared by this app's UI and the PluginLive portal."""
     j = owned(db, candidate_id)
     from backend.governance.reviews import held
 
@@ -182,6 +187,10 @@ def start(value: Start, candidate_id=Depends(candidate_identity), db=Depends(get
     if value.kind == "JD" and is_external("jd"):
         raise HTTPException(
             409, "Your JD assessments are in your PluginLive Assessments page"
+        )
+    if value.kind == "PSYCHOMETRIC" and is_external("psychometric"):
+        raise HTTPException(
+            409, "Your Behaviour assessment is in your PluginLive Assessments page"
         )
     if value.kind == "PSYCHOMETRIC":
         if j["state"] != "REGISTERED" or value.definition_id or value.plan_id:

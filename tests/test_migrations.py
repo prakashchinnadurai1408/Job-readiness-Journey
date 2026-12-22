@@ -16,6 +16,7 @@ from db.schema_v6 import metadata as metadata_v6
 from db.schema_v7 import metadata as metadata_v7
 from db.schema_v8 import metadata as metadata_v8
 from db.schema_v9 import metadata as metadata_v9
+from db.schema_v10 import metadata as metadata_v10
 from db.views_v1 import VIEW_DEFINITIONS
 
 
@@ -40,6 +41,8 @@ def test_upgrade_seed_downgrade_and_reupgrade(tmp_path, monkeypatch):
                 metadata_v8.tables
             ) | set(
                 metadata_v9.tables
+            ) | set(
+                metadata_v10.tables
             ) | {
                 "alembic_version"
             }
@@ -85,6 +88,7 @@ def test_postgresql_offline_upgrade_and_downgrade(monkeypatch):
         + len(metadata_v7.tables)
         + len(metadata_v8.tables)
         + len(metadata_v9.tables)
+        + len(metadata_v10.tables)
         + 1
     )
     assert sql.count("CREATE VIEW ") == 6

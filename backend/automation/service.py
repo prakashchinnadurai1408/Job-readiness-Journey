@@ -1,6 +1,6 @@
 """Transactional canonical workflows; external capabilities remain explicitly pending."""
 
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from backend.governance.crypto import seal_json, open_json, seal_text
 from datetime import timezone, timedelta
 import math
@@ -252,6 +252,12 @@ class AutomationService:
                 self.cfg = rules.RulesConfig(
                     **{f.name: config[f.name] for f in fields(self.cfg)}
                 )
+            from backend.journey.portal_data import overrides_for_candidate
+
+            # A PluginLive institute's own score settings win over the role/global row.
+            overrides = overrides_for_candidate(self.db, self.j["candidate_id"])
+            if overrides:
+                self.cfg = replace(self.cfg, **overrides)
         elif workflow != "WF-14":
             require(workflow == "WF-01", "journey_id is required", 422)
         handler = getattr(self, "wf" + workflow[-2:])
@@ -289,14 +295,25 @@ class AutomationService:
     def wf02(self, data, payload):
         self.keys(data, ("traits", "aptitude", "interests", "fit_score"))
         require(self.j["state"] == "REGISTERED")
+        from backend.journey.external import is_external
+        from backend.journey.portal_data import stored_interests
+
+        # An external Behaviour assessment measures traits only: aptitude may be empty and the
+        # interests the student picked when starting in the PluginLive portal are used.
+        external = is_external("psychometric")
         maps = {}
         for name in ("traits", "aptitude", "interests"):
             require(
-                isinstance(data[name], dict) and bool(data[name]),
+                isinstance(data[name], dict)
+                and (bool(data[name]) or (external and name != "traits")),
                 "Expected score maps",
                 422,
             )
             maps[name] = {key: float(score(value)) for key, value in data[name].items()}
+        if external and not maps["interests"]:
+            maps["interests"] = {
+                name: 100.0 for name in stored_interests(self.db, self.j["candidate_id"])
+            }
         key = self.add(
             t.psychometric_result,
             candidate_id=self.j["candidate_id"],

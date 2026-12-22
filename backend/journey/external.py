@@ -1,12 +1,13 @@
 """Stages run by an external assessment engine (e.g. PluginLive) instead of this app.
 
-EXTERNAL_STAGES is a comma-separated subset of {"jd", "interview"}. For those stages the
+EXTERNAL_STAGES is a comma-separated subset of {"psychometric", "jd", "interview"}. For those stages the
 engine assigns and scores the assessments and reports results through the signed
-/integrations callbacks; this app neither serves its own papers nor generates interviews.
+/integrations callbacks; this app neither serves its own papers nor generates interviews. With "psychometric", the
+engine's Behaviour assessment replaces the in-app psychometric sitting (psychometric.submitted).
 """
 import os
 
-ALLOWED = {"jd", "interview"}
+ALLOWED = {"psychometric", "jd", "interview"}
 
 
 def external_stages() -> set[str]:

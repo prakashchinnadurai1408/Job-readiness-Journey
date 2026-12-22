@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from backend.events import api, worker
-from db import schema_v1, schema_v2, schema_v3, schema_v7, schema_v8, schema_v9
+from db import schema_v1, schema_v2, schema_v3, schema_v7, schema_v8, schema_v9, schema_v10
 from db.schema_v7 import event_inbox
 
 TOKEN = "synthetic-event-test-token"
@@ -24,7 +24,7 @@ def endpoint(tmp_path, monkeypatch):
     engine = sa.create_engine(
         f"sqlite:///{tmp_path / 'events.db'}", connect_args={"check_same_thread": False}
     )
-    for schema in (schema_v1, schema_v2, schema_v3, schema_v7, schema_v8, schema_v9):
+    for schema in (schema_v1, schema_v2, schema_v3, schema_v7, schema_v8, schema_v9, schema_v10):
         schema.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
     monkeypatch.setenv("EVENT_PUBLISH_TOKEN", TOKEN)
