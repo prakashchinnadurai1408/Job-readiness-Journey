@@ -106,3 +106,12 @@ def test_settings_for_an_unknown_institute_are_the_defaults(platform):
     portal(client, "institutions/settings", "portal.settings", dict(
         institute_ref=INSTITUTE, update=dict(audience=dict(), jd_pass=101, int_pass=60, max_cycles=2,
                                              cooloff_days=0)), 422)
+
+
+def test_start_reuses_an_enrolled_institution_despite_spacing_and_case(platform):
+    client, factory, _ = platform
+    provision(client, factory)  # enrols "Example College"
+    portal(client, "students/start", "portal.start", dict(
+        email=EMAIL, name="Portal Student", institute_ref=INSTITUTE, institute_name=" example college ", interests=[]))
+    with factory() as db:
+        assert db.scalar(sa.select(sa.func.count()).select_from(t.institution)) == 1

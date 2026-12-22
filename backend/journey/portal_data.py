@@ -37,7 +37,9 @@ def ensure_institution(db, external_ref, name):
         institution_id = row["institution_id"]
     else:
         # Re-use an institution enrolled earlier by name (DEV/UAT enrol script), else create one.
-        institution_id = db.scalar(sa.select(t.institution.c.id).where(t.institution.c.name == name).limit(1))
+        name = name.strip()
+        institution_id = db.scalar(sa.select(t.institution.c.id)
+                                   .where(sa.func.lower(sa.func.trim(t.institution.c.name)) == name.lower()).limit(1))
         if institution_id is None:
             institution_id = db.scalar(sa.insert(t.institution).values(name=name).returning(t.institution.c.id))
         db.execute(sa.insert(portal_institution).values(institution_id=institution_id, external_ref=external_ref,
