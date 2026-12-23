@@ -81,13 +81,13 @@ def test_student_journey_from_the_portal(platform, monkeypatch):
         attempt = db.scalar(sa.select(t.stage_attempt.c.id).where(
             t.stage_attempt.c.journey_id == journey, t.stage_attempt.c.stage == "JD"))
         skill = db.scalar(sa.select(t.skill.c.id))
-    for definition in definitions:
-        callback(client, "jd-assessment", "jd.scored", journey, dict(
-            stage_attempt_id=str(attempt), seq=definition["seq"], score=60,
-            jd_def_id=definition["id"], question_set_id=str(uuid4()),
-            skill_scores=[dict(skill_id=str(skill), score=60, max_score=100)],
-        ))
-        drain(factory, provider)
+    # One role-based test per attempt (PluginLive runs JD): its score decides the gate.
+    callback(client, "jd-assessment", "jd.scored", journey, dict(
+        stage_attempt_id=str(attempt), seq=1, score=60,
+        jd_def_id=next(d["id"] for d in definitions if d["seq"] == 1), question_set_id=str(uuid4()),
+        skill_scores=[dict(skill_id=str(skill), score=60, max_score=100)],
+    ))
+    drain(factory, provider)
     view = portal(client, "students/view", "portal.view", dict(email=EMAIL))
     assert view["journey"]["state"] == "AI_INTERVIEW", "60 passes the institute's 50 (global is 90)"
     labels = [e["label"] for e in view["timeline"]]

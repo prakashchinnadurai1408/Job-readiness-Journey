@@ -664,10 +664,16 @@ class AutomationService:
             from backend.governance.reviews import effective
 
             values = [r["effective_score"] for r in effective(self.db, attempt_id)]
-        if len(values) < 2:
+        from backend.journey.external import is_external
+
+        # PluginLive (EXTERNAL_STAGES=jd) floats ONE role-based test per JD attempt; the
+        # built-in flow and the interview stage keep two papers and average them.
+        required = 1 if is_jd and is_external("jd") else 2
+        if len(values) < required:
             return {"status": "pending", "reason": "second_score_required"}
-        require(len(values) == 2, "Invalid score count")
-        result = (rules.jd_gate if is_jd else rules.interview_gate)(*values, self.cfg)
+        require(len(values) == required, "Invalid score count")
+        pair = values * 2 if required == 1 else values
+        result = (rules.jd_gate if is_jd else rules.interview_gate)(*pair, self.cfg)
         self.db.execute(
             t.stage_attempt.update()
             .where(t.stage_attempt.c.id == attempt_id)
@@ -971,6 +977,8 @@ class AutomationService:
             from backend.governance.reviews import effective
 
             values = [r["effective_score"] for r in effective(self.db, attempt["id"])]
+        if track == "A" and len(values) == 1:
+            values = values * 2  # one external role-based test decided this gate on its own
         require(len(values) == 2, "Stage scores incomplete")
         gate = (rules.jd_gate if track == "A" else rules.interview_gate)(*values, cfg)
         require(

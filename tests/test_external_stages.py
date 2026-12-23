@@ -53,13 +53,13 @@ def test_external_jd_and_interviews_drive_the_journey(platform, monkeypatch):
             )
         )
         skill = db.scalar(sa.select(t.skill.c.id))
-    for definition in definitions:
-        callback(client, "jd-assessment", "jd.scored", journey, dict(
-            stage_attempt_id=str(attempt), seq=definition["seq"], score=95,
-            jd_def_id=definition["id"], question_set_id=str(uuid4()),
-            skill_scores=[dict(skill_id=str(skill), score=95, max_score=100)],
-        ))
-        drain(factory, provider)
+    # PluginLive floats ONE role-based test per JD attempt: its score alone decides the gate.
+    callback(client, "jd-assessment", "jd.scored", journey, dict(
+        stage_attempt_id=str(attempt), seq=1, score=95,
+        jd_def_id=next(d["id"] for d in definitions if d["seq"] == 1), question_set_id=str(uuid4()),
+        skill_scores=[dict(skill_id=str(skill), score=95, max_score=100)],
+    ))
+    drain(factory, provider)
 
     assert client.get("/candidate/journey", headers=auth).json()["journey"]["state"] == "AI_INTERVIEW"
     assert client.get("/candidate/journey/interviews", headers=auth).json() == []

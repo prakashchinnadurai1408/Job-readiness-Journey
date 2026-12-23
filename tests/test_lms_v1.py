@@ -77,13 +77,13 @@ def to_learning(client, factory, provider, monkeypatch):
         attempt = db.scalar(sa.select(t.stage_attempt.c.id).where(t.stage_attempt.c.journey_id == journey))
         skill = db.scalar(sa.select(t.skill.c.id))
         db.execute(t.learning_module.update().values(content_url=f"{APP}/modules/{MODULE}"))
-    for definition in definitions:
-        callback(client, "jd-assessment", "jd.scored", journey, dict(
-            stage_attempt_id=str(attempt), seq=definition["seq"], score=50,
-            jd_def_id=definition["id"], question_set_id=str(uuid4()),
-            skill_scores=[dict(skill_id=str(skill), score=50, max_score=100)],
-        ))
-        drain(factory, provider)
+    # One external role-based test per attempt (EXTERNAL_STAGES=jd).
+    callback(client, "jd-assessment", "jd.scored", journey, dict(
+        stage_attempt_id=str(attempt), seq=1, score=50,
+        jd_def_id=next(d["id"] for d in definitions if d["seq"] == 1), question_set_id=str(uuid4()),
+        skill_scores=[dict(skill_id=str(skill), score=50, max_score=100)],
+    ))
+    drain(factory, provider)
     assert client.get("/candidate/journey", headers=auth).json()["journey"]["state"] == "LEARNING_A"
     return journey, auth
 
