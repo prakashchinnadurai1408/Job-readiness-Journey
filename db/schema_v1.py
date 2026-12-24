@@ -99,7 +99,7 @@ role_recommendation = table("role_recommendation", fk("psychometric_id", "psycho
                                                name="uq_role_recommendation_rank"),
                            sa.UniqueConstraint("psychometric_id", "role_id",
                                                name="uq_role_recommendation_role"),
-                           sa.CheckConstraint("rank BETWEEN 1 AND 3", name="top_three"),
+                           sa.CheckConstraint("rank BETWEEN 1 AND 20", name="rank_range"),
                            check_score("fit_pct"))
 jd_assessment_def = table("jd_assessment_def", fk("role_id", "role.id"),
                           sa.Column("seq", sa.Integer, nullable=False), text("title"),

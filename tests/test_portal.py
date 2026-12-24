@@ -129,13 +129,16 @@ def test_behaviour_report_roles_are_the_suggestions_best_score_first(platform, m
     callback(client, "psychometric", "psychometric.submitted", journey, dict(
         traits={"analysis": 80}, aptitude={}, interests={}, fit_score=75,
         report_roles=[dict(name="HR  Analyst", score=61.5), dict(name=existing.upper(), score=88),
-                      dict(name="hr analyst", score=10)],
+                      dict(name="hr analyst", score=10)]
+        + [dict(name=f"Report role {n:02d}", score=50 - n) for n in range(1, 18)],
     ))
     drain(factory, provider)
     view = portal(client, "students/view", "portal.view", dict(email=EMAIL))
     assert view["journey"]["state"] == "PSYCHOMETRIC_DONE"
     recs = view["psychometric"]["recommendations"]
-    assert [(r["role_name"], float(r["fit_pct"])) for r in recs] == [(existing, 88.0), ("HR Analyst", 61.5)]
+    assert len(recs) == 19, "every report role is kept (duplicate name dropped), not only the top 3"
+    assert [(r["role_name"], float(r["fit_pct"])) for r in recs[:3]] == [
+        (existing, 88.0), ("HR Analyst", 61.5), ("Report role 01", 49.0)]
     assert recs[0]["role_id"] == role["id"], "an existing catalogue role is reused by name"
     assert all(r["why"] == "Matched in your Behaviour assessment report" for r in recs)
 
