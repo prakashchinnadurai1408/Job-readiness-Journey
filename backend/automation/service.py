@@ -748,9 +748,9 @@ class AutomationService:
             values = [r["effective_score"] for r in effective(self.db, attempt_id)]
         from backend.journey.external import is_external
 
-        # PluginLive (EXTERNAL_STAGES=jd) floats ONE role-based test per JD attempt; the
-        # built-in flow and the interview stage keep two papers and average them.
-        required = 1 if is_jd and is_external("jd") else 2
+        # PluginLive (EXTERNAL_STAGES=jd / interview) floats ONE role-based test and ONE AI
+        # interview per attempt, each deciding its gate alone; the built-in flow keeps two and averages.
+        required = 1 if is_external("jd" if is_jd else "interview") else 2
         if len(values) < required:
             return {"status": "pending", "reason": "second_score_required"}
         require(len(values) == required, "Invalid score count")
@@ -910,16 +910,16 @@ class AutomationService:
         from backend.journey.external import is_external
 
         if is_external("interview"):
-            # The external engine writes and scores the interviews. Record two
-            # placeholder assignments (no AI call) so its signed callbacks can be
-            # matched by scenario_id; the provenance row says no model was used.
+            # The external engine (PluginLive) writes and scores ONE AI interview per
+            # attempt. Record its placeholder assignment (no AI call) so the signed
+            # callback can be matched by scenario_id; the provenance row says no model was used.
             run = self.add(
                 t.ai_run, workflow="WF-06", prompt_id="EXTERNAL", prompt_version="1",
                 model="external-engine", input_hash=str(attempt_id),
                 output={"external": True}, latency_ms=0, input_tokens=0, output_tokens=0,
             )
             assignments = []
-            for seq in (1, 2):
+            for seq in (1,):
                 scenario = f"external:{attempt_id}:{seq}"
                 self.add(interview_assignment, stage_attempt_id=attempt_id, seq=seq,
                          scenario_id=scenario, run_id=run,
@@ -1059,8 +1059,8 @@ class AutomationService:
             from backend.governance.reviews import effective
 
             values = [r["effective_score"] for r in effective(self.db, attempt["id"])]
-        if track == "A" and len(values) == 1:
-            values = values * 2  # one external role-based test decided this gate on its own
+        if len(values) == 1:
+            values = values * 2  # one external role-based test / AI interview decided this gate on its own
         require(len(values) == 2, "Stage scores incomplete")
         gate = (rules.jd_gate if track == "A" else rules.interview_gate)(*values, cfg)
         require(

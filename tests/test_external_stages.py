@@ -73,17 +73,18 @@ def test_external_jd_and_interviews_drive_the_journey(platform, monkeypatch):
     items = client.post(path, content=body, headers=signed(body, path)).json()["items"]
     mine = next(i for i in items if i["journey_id"] == str(journey))
     assert mine["state"] == "AI_INTERVIEW"
+    # ONE AI interview per attempt: its score alone decides the interview gate.
     scenarios = {s["seq"]: s["scenario_id"] for s in mine["interviews"]}
+    assert list(scenarios) == [1]
     interview = mine["stage_attempt"]["id"]
     dimensions = {d: dict(score=90, evidence="engine evidence")
                   for d in ("knowledge", "problem_solving", "communication", "STAR", "presence")}
-    for seq in (1, 2):
-        callback(client, "interview", "interview.scored", journey, dict(
-            stage_attempt_id=str(interview), seq=seq, score=90,
-            scenario_id=scenarios[seq], dimensions=dimensions,
-            rubric_version="ai-interview-v2", model_version="pluginlive",
-        ))
-        drain(factory, provider)
+    callback(client, "interview", "interview.scored", journey, dict(
+        stage_attempt_id=str(interview), seq=1, score=90,
+        scenario_id=scenarios[1], dimensions=dimensions,
+        rubric_version="ai-interview-v2", model_version="pluginlive",
+    ))
+    drain(factory, provider)
     state = client.get("/candidate/journey", headers=auth).json()["journey"]["state"]
     assert state in ("ROLE_FIT", "JOB_MATCHING")
 
