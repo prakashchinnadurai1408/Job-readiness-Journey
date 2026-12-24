@@ -102,7 +102,7 @@ def test_student_journey_from_the_portal(platform, monkeypatch):
 def test_settings_for_an_unknown_institute_are_the_defaults(platform):
     client, _, _ = platform
     result = portal(client, "institutions/settings", "portal.settings", dict(institute_ref=INSTITUTE))
-    assert (result["jd_pass"], result["int_pass"], result["max_cycles"], result["cooloff_days"]) == (90, 85, 3, 7)
+    assert (result["jd_pass"], result["int_pass"], result["max_cycles"], result["cooloff_days"]) == (60, 60, 3, 7)
     portal(client, "institutions/settings", "portal.settings", dict(
         institute_ref=INSTITUTE, update=dict(audience=dict(), jd_pass=101, int_pass=60, max_cycles=2,
                                              cooloff_days=0)), 422)

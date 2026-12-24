@@ -28,6 +28,9 @@ def test_upgrade_seed_downgrade_and_reupgrade(tmp_path, monkeypatch):
     engine = sa.create_engine(url)
     try:
         with engine.begin() as connection:
+            # 0011: a fresh install starts at the PluginLive defaults (pass marks 60, 3 attempts).
+            assert connection.execute(sa.text(
+                "SELECT jd_pass, int_pass, max_cycles FROM config_threshold WHERE role_id IS NULL")).all() == [(60, 60, 3)]
             inspector = sa.inspect(connection)
             assert set(inspector.get_table_names()) == set(metadata.tables) | set(
                 metadata_v2.tables
