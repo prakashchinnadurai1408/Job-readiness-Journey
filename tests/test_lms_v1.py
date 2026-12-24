@@ -233,3 +233,35 @@ def test_course_generation_outage_is_counted_not_raised(platform, lms_env, monke
     monkeypatch.setenv("LMS_V1_COURSE_GENERATION", "on")
     down = httpx.MockTransport(lambda request: httpx.Response(503, json=dict(error="gateway down")))
     assert courses.ensure_all(factory, down) == dict(roles=1, added=0, failed=1)
+
+
+def test_portal_testing_shortcut_completes_learning_and_unlocks_the_retake(platform, lms_env, monkeypatch):
+    from tests.test_portal import portal
+
+    client, factory, provider = platform
+    journey, auth = to_learning(client, factory, provider, monkeypatch)
+    items = client.get("/candidate/journey", headers=auth).json()["learning"]["items"]
+    email = "candidate@example.test"
+
+    monkeypatch.delenv("PORTAL_TEST_ACTIONS", raising=False)
+    portal(client, "students/learning-complete", "portal.learning-complete",
+           dict(email=email, item_id=items[0]["id"]), 403)
+
+    monkeypatch.setenv("PORTAL_TEST_ACTIONS", "true")
+    portal(client, "students/learning-complete", "portal.learning-complete",
+           dict(email=email, item_id=str(uuid4())), 404)
+    for item in items:
+        state = client.get("/candidate/journey", headers=auth).json()["journey"]["state"]
+        if state != "LEARNING_A":
+            break
+        portal(client, "students/learning-complete", "portal.learning-complete", dict(email=email, item_id=item["id"]))
+        drain(factory, provider)
+    with factory() as db:
+        done = db.scalar(sa.select(sa.func.count()).select_from(t.learning_plan_item).where(
+            t.learning_plan_item.c.progress_pct == 100))
+    assert done >= 1
+    assert client.get("/candidate/journey", headers=auth).json()["journey"]["state"] == "JD_ASSESSMENT", \
+        "a completed plan starts the new role-based test attempt as LMS progress would"
+    # The plan is closed now: another click is refused.
+    portal(client, "students/learning-complete", "portal.learning-complete",
+           dict(email=email, item_id=items[-1]["id"]), 409)

@@ -5,6 +5,9 @@ HMAC-signed envelope from backend.automation.api.signed_payload and acts for the
 institute id it names. No browser ever calls these routes.
 """
 
+import hashlib
+import json
+import os
 from typing import Literal
 from uuid import UUID
 
@@ -231,6 +234,45 @@ def launch(payload: AutomationRequest = Depends(signed_payload)):
             raise HTTPException(502, "LMS V1 is not reachable right now. Please try again.") from None
         db.commit()
     return reply(dict(url=url))
+
+
+def test_actions_enabled():
+    """Testing shortcuts (DEV/UAT only): PORTAL_TEST_ACTIONS=true. Never set on PROD."""
+    return os.getenv("PORTAL_TEST_ACTIONS", "").strip().lower() == "true"
+
+
+@router.post("/students/learning-complete")
+def complete_learning_item(payload: AutomationRequest = Depends(signed_payload)):
+    """Testing shortcut: mark one lesson of the open learning plan 100% with the quiz passed.
+
+    Goes through the normal WF-09 learning.completed path, so the completion rule and the automatic
+    new attempt behave exactly as when LMS V1 reports the progress.
+    """
+    if not test_actions_enabled():
+        raise HTTPException(403, "Testing actions are switched off")
+    value = parse(payload, "portal.learning-complete", Launch)
+    with get_session_factory().begin() as db:
+        _, j = journey_of(db, value.email, True)
+        if j is None:
+            raise HTTPException(404, "Journey not found")
+        plan = db.execute(
+            sa.select(t.learning_plan)
+            .select_from(t.learning_plan_item.join(t.learning_plan))
+            .where(t.learning_plan_item.c.id == value.item_id, t.learning_plan.c.journey_id == j["id"])
+        ).mappings().first()
+        if plan is None:
+            raise HTTPException(404, "Learning module not found")
+        if plan["status"] not in ("ASSIGNED", "IN_PROGRESS") or j["state"] != "LEARNING_" + plan["track"]:
+            raise HTTPException(409, "This learning plan is not open")
+        progress = [
+            dict(item_id=str(i["id"]), progress_pct=100.0 if i["id"] == value.item_id else float(i["progress_pct"]))
+            for i in lms.plan_items(db, plan["id"])
+        ]
+        data = dict(plan_id=str(plan["id"]), progress=progress, quiz_passed=True)
+        # Keyed by content: a repeated click is the same event; a click after other progress is a new one.
+        digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:32]
+        event_id = enqueue(db, "WF-09", "learning.completed", j["id"], data, f"portal-learning-complete:{digest}")
+    return reply(dict(event_id=event_id))
 
 
 @router.post("/institutions/settings")
