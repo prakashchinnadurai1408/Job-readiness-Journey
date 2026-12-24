@@ -67,6 +67,37 @@ def require(condition, detail="Invalid workflow state", status=409):
         raise HTTPException(status, detail)
 
 
+MAX_REPORT_ROLES = 20
+REPORT_ROLE_FAMILY = "Behaviour report"
+REPORT_ROLE_WHY = "Matched in your Behaviour assessment report"
+
+
+def report_roles(value):
+    """The Behaviour report's suggested roles [{name, score}] → [(name, score)], best score first."""
+    if value is None:
+        return []
+    require(
+        isinstance(value, list) and len(value) <= MAX_REPORT_ROLES,
+        "Expected at most 20 report roles",
+        422,
+    )
+    roles, seen = [], set()
+    for entry in value:
+        require(
+            isinstance(entry, dict)
+            and entry.keys() == {"name", "score"}
+            and isinstance(entry["name"], str),
+            "Expected report roles as {name, score}",
+            422,
+        )
+        name = " ".join(entry["name"].split())
+        require(0 < len(name) <= 200, "Expected a report role name", 422)
+        if name.lower() not in seen:
+            seen.add(name.lower())
+            roles.append((name, score(entry["score"])))
+    return sorted(roles, key=lambda role: role[1], reverse=True)
+
+
 def identifier(value):
     require(isinstance(value, (str, UUID)), "Expected UUID", 422)
     try:
@@ -293,7 +324,9 @@ class AutomationService:
         return {"status": "created"}
 
     def wf02(self, data, payload):
-        self.keys(data, ("traits", "aptitude", "interests", "fit_score"))
+        self.keys(
+            data, ("traits", "aptitude", "interests", "fit_score"), ("report_roles",)
+        )
         require(self.j["state"] == "REGISTERED")
         from backend.journey.external import is_external
         from backend.journey.portal_data import stored_interests
@@ -321,6 +354,18 @@ class AutomationService:
             fit_score=score(data["fit_score"]),
             taken_at=t.now(),
         )
+        # The Behaviour report already names the roles this student fits; they are the suggestions,
+        # ordered by score. With no report roles the AI ranks the role catalogue as before.
+        suggested = report_roles(data.get("report_roles")) if external else []
+        if suggested:
+            recommendations = self.recommend_report_roles(key, suggested)
+            self.transition("PSYCHOMETRIC_DONE")
+            return {
+                "status": "completed",
+                "psychometric_id": str(key),
+                "run_id": None,
+                "role_recommendations": recommendations,
+            }
         roles = (
             self.db.execute(
                 sa.select(t.role).where(t.role.c.active.is_(True)).order_by(t.role.c.id)
@@ -398,6 +443,43 @@ class AutomationService:
             "run_id": result["run_id"],
             "role_recommendations": recommendations,
         }
+
+    def report_role_id(self, name):
+        """The catalogue role with this name (any case), added — or switched on — so it can be selected."""
+        role = (
+            self.db.execute(
+                sa.select(t.role)
+                .where(sa.func.lower(t.role.c.name) == name.lower())
+                .order_by(t.role.c.active.desc(), t.role.c.id)
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+        if role is None:
+            return self.add(t.role, name=name, family=REPORT_ROLE_FAMILY, active=True)
+        if not role["active"]:
+            self.db.execute(
+                t.role.update().where(t.role.c.id == role["id"]).values(active=True)
+            )
+        return role["id"]
+
+    def recommend_report_roles(self, psychometric_id, suggested):
+        recommendations = []
+        for rank, (name, fit) in enumerate(suggested, 1):
+            role_id = self.report_role_id(name)
+            self.add(
+                t.role_recommendation,
+                psychometric_id=psychometric_id,
+                role_id=role_id,
+                rank=rank,
+                fit_pct=fit,
+                rationale=REPORT_ROLE_WHY,
+            )
+            recommendations.append(
+                {"role_id": str(role_id), "title": name, "fit_pct": float(fit)}
+            )
+        return recommendations
 
     def wf03(self, data, payload):
         self.keys(data, ("role_id",))
