@@ -10,6 +10,8 @@ For those modules this app never takes self-reported progress. Instead:
   LMS V1, reads module progress and quiz results, and records them through the same WF-09
   ``learning.completed`` event the in-app learning check uses, so the existing completion,
   cool-off and retake rules decide when the next attempt unlocks.
+* The same worker generates LMS V1 courses for chosen roles with too few catalogue hours
+  (``backend/journey/courses.py``, ``LMS_V1_COURSE_GENERATION=on``).
 
 Bridge calls are HMAC-signed with LMS_V1_BRIDGE_SECRET over ``timestamp.request_id.body``.
 """
@@ -75,7 +77,7 @@ def signature(secret, timestamp, request_id, body):
     return "sha256=" + hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
 
 
-def call(action, payload, transport=None):
+def call(action, payload, transport=None, timeout=30):
     cfg = _config()
     body = json.dumps(dict(payload, action=action), separators=(",", ":")).encode()
     timestamp, request_id = str(int(time.time())), str(uuid4())
@@ -89,7 +91,7 @@ def call(action, payload, transport=None):
     }
     url = cfg["LMS_V1_FUNCTIONS_URL"].rstrip("/") + "/jr-lms-bridge"
     try:
-        with httpx.Client(timeout=30, transport=transport) as client:
+        with httpx.Client(timeout=timeout, transport=transport) as client:
             response = client.post(url, content=body, headers=headers)
     except httpx.HTTPError:
         raise LmsError(None, "LMS V1 is not reachable") from None
@@ -245,6 +247,14 @@ def main(argv=None):
 
     while True:
         try:
+            from backend.journey import courses
+
+            # Courses first: a newly ready course lets this pass's sync see the plan built from it.
+            if courses.enabled():
+                try:
+                    logger.info("lms courses %s", courses.ensure_all(get_session_factory()))
+                except Exception as exc:  # never let course generation stop progress sync
+                    logger.error("lms courses failed: %s", type(exc).__name__)
             logger.info("lms sync %s", sync_all(get_session_factory()))
         except LmsError as exc:
             logger.error("lms sync stopped: %s", exc.message)

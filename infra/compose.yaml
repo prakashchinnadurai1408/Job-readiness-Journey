@@ -171,6 +171,8 @@ services:
       LMS_V1_FUNCTIONS_URL: ${LMS_V1_FUNCTIONS_URL:-}
       LMS_V1_ANON_KEY: ${LMS_V1_ANON_KEY:-}
       LMS_V1_BRIDGE_SECRET: ${LMS_V1_BRIDGE_SECRET:-}
+      # on = generate an LMS V1 course for chosen roles with too few catalogue hours (backend/journey/courses.py).
+      LMS_V1_COURSE_GENERATION: ${LMS_V1_COURSE_GENERATION:-}
     # ponytail: lets a co-hosted LMS V1 (same box, no hairpin NAT) be reached by its public name.
     # Unset = a harmless placeholder; drop once LMS V1 is reachable directly.
     extra_hosts:

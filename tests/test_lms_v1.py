@@ -159,3 +159,77 @@ def test_bridge_outage_is_counted_not_raised(platform, lms_env, monkeypatch):
     to_learning(client, factory, provider, monkeypatch)
     down = httpx.MockTransport(lambda request: httpx.Response(503, json=dict(error="down")))
     assert lms.sync_all(factory, transport=down) == dict(plans=1, updated=0, failed=1)
+
+
+def test_generated_course_unblocks_the_plan(platform, lms_env, monkeypatch):
+    """A role with no catalogue: WF-05 blocks, the generated LMS V1 course is registered, the plan is built."""
+    from backend.journey import courses
+
+    client, factory, provider = platform
+    monkeypatch.setenv("EXTERNAL_STAGES", "jd,interview")
+    candidate, role, definitions, auth, _ = provision(client, factory)
+    with factory.begin() as db:
+        db.execute(t.learning_module.delete())
+    assessment(client, auth, dict(kind="PSYCHOMETRIC"))
+    drain(factory, provider)
+    client.post("/candidate/journey/role", json=dict(role_id=role["id"]), headers=auth)
+    drain(factory, provider)
+    with factory.begin() as db:
+        journey = db.scalar(sa.select(t.journey.c.id).where(t.journey.c.candidate_id == UUID(candidate["id"])))
+        attempt = db.scalar(sa.select(t.stage_attempt.c.id).where(t.stage_attempt.c.journey_id == journey))
+        skill = db.scalar(sa.select(t.skill.c.id))
+    callback(client, "jd-assessment", "jd.scored", journey, dict(
+        stage_attempt_id=str(attempt), seq=1, score=50,
+        jd_def_id=next(d["id"] for d in definitions if d["seq"] == 1), question_set_id=str(uuid4()),
+        skill_scores=[dict(skill_id=str(skill), score=50, max_score=100)],
+    ))
+    drain(factory, provider)
+    with factory() as db:
+        assert db.scalar(sa.select(t.learning_plan.c.id).where(t.learning_plan.c.journey_id == journey)) is None
+
+    # Off by default: nothing is generated.
+    assert courses.ensure_all(factory) == dict(roles=0, added=0, failed=0)
+    monkeypatch.setenv("LMS_V1_COURSE_GENERATION", "on")
+    course, practice, mock = (str(uuid4()) for _ in range(3))
+    writes = []
+
+    def bridge(request):
+        payload = json.loads(request.content)
+        assert payload["role"] == role["name"]
+        ready = payload["action"] == "course_write" and len(writes) >= 1
+        if payload["action"] == "course_write":
+            writes.append(payload)
+        return httpx.Response(200, json=dict(role=role["name"], modules=[
+            dict(module_id=course, kind="course", title="Course", hours=30, track="BOTH", ready=ready),
+            dict(module_id=practice, kind="practice", title="Practice tests", hours=30, track="BOTH", ready=True),
+            dict(module_id=mock, kind="mock", title="Mock interviews", hours=30, track="B", ready=True),
+        ]))
+
+    transport = httpx.MockTransport(bridge)
+    assert courses.ensure_all(factory, transport) == dict(roles=1, added=3, failed=0)
+    assert len(writes) == 2  # keeps writing until the course is ready
+    drain(factory, provider)
+    with factory() as db:
+        plan = db.execute(sa.select(t.learning_plan).where(t.learning_plan.c.journey_id == journey)).mappings().one()
+        urls = set(db.scalars(
+            sa.select(t.learning_module.c.content_url)
+            .join(t.learning_plan_item, t.learning_plan_item.c.module_id == t.learning_module.c.id)
+            .where(t.learning_plan_item.c.plan_id == plan["id"])
+        ))
+    assert plan["status"] == "ASSIGNED" and plan["track"] == "A"
+    assert urls <= {f"{APP}/modules/{course}", f"{APP}/modules/{practice}"}
+    # Catalogue now covers Track A and B: the role is not generated again.
+    assert courses.ensure_all(factory, transport) == dict(roles=0, added=0, failed=0)
+
+
+def test_course_generation_outage_is_counted_not_raised(platform, lms_env, monkeypatch):
+    from backend.journey import courses
+
+    client, factory, provider = platform
+    candidate, role, *_ = provision(client, factory)
+    with factory.begin() as db:
+        db.execute(t.learning_module.delete())
+        db.execute(t.journey.update().values(target_role_id=UUID(role["id"]), state="ROLE_SELECTED"))
+    monkeypatch.setenv("LMS_V1_COURSE_GENERATION", "on")
+    down = httpx.MockTransport(lambda request: httpx.Response(503, json=dict(error="gateway down")))
+    assert courses.ensure_all(factory, down) == dict(roles=1, added=0, failed=1)
