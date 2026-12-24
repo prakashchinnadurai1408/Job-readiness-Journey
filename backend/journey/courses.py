@@ -7,7 +7,8 @@ Once per lms-sync pass (when ``LMS_V1_COURSE_GENERATION=on``) this module:
 1. finds roles that an active journey has chosen and whose Track A (A + BOTH) or Track B (B + BOTH) hours
    are below the configured maximum (``a_max`` / ``b_max``);
 2. asks the LMS V1 bridge to plan (``course_plan``) and write (``course_write``) a course for the role:
-   a 30 h course, "Practice tests – <role>" (30 h, BOTH) and "Mock interviews – <role>" (30 h, B);
+   a 30 h course with up to 2 YouTube videos per topic, "Practice tests – <role>" (30 h, BOTH) and
+   "Mock interviews – <role>" (30 h, B);
 3. registers the ready modules in the journey catalogue under one skill per role, and
 4. re-requests WF-05/WF-08 for that role's journeys that sit in LEARNING_A/B without a plan.
 
@@ -28,7 +29,7 @@ from db import schema_v1 as t
 logger = logging.getLogger("journey.courses")
 ACTIVE_STATES = ("ROLE_SELECTED", "JD_ASSESSMENT", "LEARNING_A", "INTERVIEW_READY", "AI_INTERVIEW", "LEARNING_B")
 TRACK_POOLS = {"A": ("A", "BOTH"), "B": ("B", "BOTH")}
-WRITE_CALLS = 8  # course_write writes 5 topics per call; 20 topics need 4, the rest absorb retries
+WRITE_CALLS = 10  # course_write handles 5 topics per call (lesson + videos); 20 topics need 4, the rest absorb retries
 BRIDGE_TIMEOUT = 290  # course_write runs 5 gateway calls together inside the Edge worker's 300 s
 
 
@@ -122,7 +123,8 @@ def ensure_role(factory, role, transport=None):
     result = lms.call("course_plan", dict(role=role["name"]), transport, timeout=BRIDGE_TIMEOUT)
     for _ in range(WRITE_CALLS):
         course = next((m for m in result.get("modules") or [] if m.get("kind") == "course"), None)
-        if not course or course.get("ready"):
+        # Lessons and YouTube videos come from the same calls; videos never hold back a ready course for long.
+        if not course or (course.get("ready") and not course.get("pending_videos")):
             break
         result = lms.call("course_write", dict(role=role["name"]), transport, timeout=BRIDGE_TIMEOUT)
     with factory.begin() as db:

@@ -200,14 +200,15 @@ def test_generated_course_unblocks_the_plan(platform, lms_env, monkeypatch):
         if payload["action"] == "course_write":
             writes.append(payload)
         return httpx.Response(200, json=dict(role=role["name"], modules=[
-            dict(module_id=course, kind="course", title="Course", hours=30, track="BOTH", ready=ready),
+            dict(module_id=course, kind="course", title="Course", hours=30, track="BOTH", ready=ready,
+                 pending_videos=0 if len(writes) >= 3 else 4),
             dict(module_id=practice, kind="practice", title="Practice tests", hours=30, track="BOTH", ready=True),
             dict(module_id=mock, kind="mock", title="Mock interviews", hours=30, track="B", ready=True),
         ]))
 
     transport = httpx.MockTransport(bridge)
     assert courses.ensure_all(factory, transport) == dict(roles=1, added=3, failed=0)
-    assert len(writes) == 2  # keeps writing until the course is ready
+    assert len(writes) == 3  # keeps writing until the course is ready and its videos are attached
     drain(factory, provider)
     with factory() as db:
         plan = db.execute(sa.select(t.learning_plan).where(t.learning_plan.c.journey_id == journey)).mappings().one()
