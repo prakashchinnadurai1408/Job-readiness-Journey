@@ -32,6 +32,10 @@ def institution_row(db, external_ref):
 
 def ensure_institution(db, external_ref, name):
     """Institution + its "PluginLive" batch for a PluginLive institute id (idempotent)."""
+    if db.get_bind().dialect.name == "postgresql":
+        # A college's first bulk enrol sends many students at once; without this lock each one inserted the
+        # institution and all but one failed on the unique key. Held until this transaction ends.
+        db.execute(sa.text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"portal_institution:{external_ref}"})
     row = institution_row(db, external_ref)
     if row:
         institution_id = row["institution_id"]

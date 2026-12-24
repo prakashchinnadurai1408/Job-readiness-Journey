@@ -45,8 +45,10 @@ def test_student_journey_from_the_portal(platform, monkeypatch):
     assert portal(client, "students/view", "portal.view", dict(email=EMAIL)) == {"started": False}
 
     first = start(client)
-    assert first["state"] == "REGISTERED"
-    assert start(client)["journey_id"] == first["journey_id"], "start is idempotent"
+    assert first["state"] == "REGISTERED" and first["created"] is True
+    again = start(client)
+    assert again["journey_id"] == first["journey_id"], "start is idempotent"
+    assert again["created"] is False, "a second start is not a new enrolment"
     # The in-app psychometric sitting is replaced by PluginLive's Behaviour assessment.
     refused = client.post("/candidate/journey/assessments", json=dict(kind="PSYCHOMETRIC"), headers=auth)
     assert refused.status_code == 409

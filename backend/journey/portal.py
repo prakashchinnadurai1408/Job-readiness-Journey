@@ -190,11 +190,13 @@ def start(payload: AutomationRequest = Depends(signed_payload)):
         else:
             db.execute(portal_candidate.insert().values(candidate_id=candidate_id, interests=list(value.interests),
                                                         started_at=t.now()))
-        if j is None:
+        created = j is None
+        if created:
             from backend.app.schemas import JourneyCreate
 
             j = service.create_journey(JourneyCreate(candidate_id=candidate_id))
-        return reply(dict(journey_id=j["id"], state=j["state"]))
+        # created tells the caller "added now" from "already added" (both can still be REGISTERED).
+        return reply(dict(journey_id=j["id"], state=j["state"], created=created))
 
 
 @router.post("/students/role")
