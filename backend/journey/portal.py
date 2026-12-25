@@ -140,6 +140,33 @@ def institution_of(db, candidate_id):
     )
 
 
+def open_matches(db, candidate_id, limit=5):
+    """The candidate's best matched jobs that are still open (same rule as matching)."""
+    from db.schema_v5 import job_detail
+
+    open_now = sa.or_(
+        job_detail.c.job_id.is_(None),
+        sa.and_(
+            job_detail.c.active,
+            sa.or_(job_detail.c.expires_at.is_(None), job_detail.c.expires_at > t.now()),
+        ),
+    )
+    rows = db.execute(
+        sa.select(
+            t.job_match.c.id, t.job_match.c.score, t.job_match.c.reason,
+            t.job_posting.c.title, t.job_posting.c.company, t.job_posting.c.location,
+            t.job_posting.c.url,
+        )
+        .select_from(
+            t.job_match.join(t.job_posting).outerjoin(job_detail, job_detail.c.job_id == t.job_posting.c.id)
+        )
+        .where(t.job_match.c.candidate_id == candidate_id, open_now)
+        .order_by(t.job_match.c.score.desc(), t.job_match.c.id)
+        .limit(limit)
+    ).mappings()
+    return [dict(r) for r in rows]
+
+
 @router.post("/students/view")
 def view(payload: AutomationRequest = Depends(signed_payload)):
     who = parse(payload, "portal.view", Who)
@@ -160,6 +187,7 @@ def view(payload: AutomationRequest = Depends(signed_payload)):
         ).all()
         model.update(
             started=True,
+            jobs=open_matches(db, candidate_id),
             settings=effective_settings(db, institution_of(db, candidate_id), j["target_role_id"]),
             timeline=[
                 dict(at=at, label=EVENT_LABELS[kind]) for kind, at in events if kind in EVENT_LABELS

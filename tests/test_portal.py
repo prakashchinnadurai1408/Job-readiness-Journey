@@ -163,3 +163,27 @@ def test_malformed_report_roles_are_refused(platform, monkeypatch):
             drain(factory, provider)
         view = portal(client, "students/view", "portal.view", dict(email=EMAIL))
         assert view["journey"]["state"] == "REGISTERED", bad
+
+
+def test_view_lists_open_matched_jobs_best_first(platform):
+    from datetime import timedelta
+
+    from db.schema_v5 import job_detail
+
+    client, factory, _ = platform
+    provision(client, factory)
+    start(client)
+    assert portal(client, "students/view", "portal.view", dict(email=EMAIL))["jobs"] == []
+    with factory.begin() as db:
+        candidate = db.scalar(sa.select(t.candidate.c.id).where(sa.func.lower(t.candidate.c.email) == EMAIL.lower()))
+        for kind, score, expired in (("weak", 40, False), ("strong", 80, False), ("closed", 95, True)):
+            job = uuid4()
+            db.execute(t.job_posting.insert().values(
+                id=job, source="licensed", external_id=kind, title="Analyst", company=kind,
+                url=f"https://jobs.example.test/{kind}"))
+            db.execute(job_detail.insert().values(
+                job_id=job, active=True, expires_at=t.now() - timedelta(days=1) if expired else None))
+            db.execute(t.job_match.insert().values(id=uuid4(), candidate_id=candidate, job_id=job, score=score))
+    jobs = portal(client, "students/view", "portal.view", dict(email=EMAIL))["jobs"]
+    assert [j["company"] for j in jobs] == ["strong", "weak"], "expired jobs are hidden"
+    assert jobs[0]["url"] == "https://jobs.example.test/strong"
